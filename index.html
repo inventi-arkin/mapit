@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.23.0" data-released="2026-11-30">
+    <meta name="mapit-version" content="2.23.1" data-released="2026-11-30">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -131,6 +131,11 @@
         /* overflow-x: clip cuts only sideways (that is what +N is for); avatars (24 px with the Owner ring) may stand out of the 18 px line, inside the row padding */
         .list-row .lr-meta { grid-area: meta; padding-left: 2rem; display: flex; align-items: center; gap: .375rem; min-width: 0; overflow: hidden; overflow-x: clip; overflow-y: visible; }
         .list-row .lr-meta > *, .list-row .lr-chips > * { flex-shrink: 0; }
+        /* 2.23.1: the Editor phone line clips only sideways (fitEditorSublines folds what does not fit); the Owner ring (24 px) may stand out of the 20 px line */
+        .editor-subline { overflow-x: clip; overflow-y: visible; padding-right: 3px; }
+        .list-row .lr-meta { padding-right: 3px; }   /* room for the ring of an avatar that ends the line */
+        /* 2.23.1: Annual module lines below 360 px: the % stays, the bar gives way, so nothing is cut */
+        @media (max-width: 359px) { .am-line > span:last-child > span:first-child { display: none; } .am-line .am-name { min-width: 4.5rem; } }
         .list-row .lr-meta > .lr-module { flex-shrink: 1; min-width: 0; }   /* fitListRows keeps it at least 3rem (or its full width) */
         @media (min-width: 1280px) {
             /* 2.23.0 (design/roadmap-views-revamp.md M): the execution row has no Target column (every row is in that month) */
@@ -3513,9 +3518,9 @@
                         <div class="editor-name text-xs font-bold text-slate-900 truncate max-w-[11rem] min-[400px]:max-w-[14rem] sm:max-w-[26rem] md:max-w-[32rem] lg:max-w-[11rem] xl:max-w-[12rem]">${escapeHtml(item.name)}</div>
                         <p class="editor-desc text-[11px] font-normal text-slate-500 mt-0.5 truncate max-w-[11rem] min-[400px]:max-w-[14rem] sm:max-w-[26rem] md:max-w-[32rem] lg:max-w-[11rem] xl:max-w-[12rem]">${item.description ? escapeHtml(item.description) : '&nbsp;'}</p>
                         <!-- 2.14.2: one line; fitEditorSublines() hides the parts marked data-fit (1 first) until the line fits, so nothing sticks out of the row -->
-                        <div class="editor-subline lg:hidden mt-1 h-5 flex flex-nowrap items-center gap-x-1.5 text-[11px] font-normal text-slate-500 max-w-full overflow-hidden">
+                        <div class="editor-subline lg:hidden mt-1 h-5 flex flex-nowrap items-center gap-x-1.5 text-[11px] font-normal text-slate-500 max-w-full">
                             <span class="min-w-[3rem] max-w-[7rem] truncate text-brand-600 font-semibold">${escapeHtml(item.module)}</span>
-                            <span class="shrink-0">· ${escapeHtml(formatMonthYear(item.date))}</span>
+                            <span class="ed-month shrink-0">· ${escapeHtml(formatMonthYear(item.date))}</span>
                             ${effort ? `<span class="shrink-0" data-fit="4">· ${fmtDays(effort)}</span>` : ''}
                             <span class="editor-status min-w-0 flex items-center gap-1 whitespace-nowrap overflow-hidden">${statusShortHtml(item)}</span>${riskPillHtml(item)}
                             ${item.owner?.email || (item.team || []).length ? `<span class="shrink-0" data-fit="5">${peopleStackHtml(item, 1, 'sm')}</span>` : ''}
@@ -3563,6 +3568,8 @@
                 const parts = [...line.querySelectorAll('[data-fit]')].sort((a, b) => a.dataset.fit - b.dataset.fit);
                 parts.forEach(p => p.classList.remove('hidden'));
                 line.firstElementChild.style.minWidth = '';
+                const month = line.querySelector('.ed-month');
+                if (month?.dataset.full) { month.textContent = month.dataset.full; month.removeAttribute('title'); delete month.dataset.full; }
                 const pill = line.querySelector('.risk-pill');
                 pill?.classList.remove('risk-compact');
                 if (status) {
@@ -3586,7 +3593,10 @@
                 for (const p of parts.filter(p => p.dataset.fit > 4)) { if (!over(line)) break; p.classList.add('hidden'); }
                 // Then the At-risk pill keeps only its 🚩; last resort: the module name truncates further
                 if (over(line) && pill) pill.classList.add('risk-compact');
-                if (over(line)) line.firstElementChild.style.minWidth = '0';
+                // 2.23.1: then the month shortens ("Oct '26") and the status keeps its dot; the module never drops below ~2 letters + …
+                if (over(line) && month && /\d{4}$/.test(month.textContent)) { month.dataset.full = month.textContent; month.title = month.textContent.replace(/^·\s*/, ''); month.textContent = month.textContent.replace(/(\d{2})(\d{2})$/, "'$2"); }
+                if (over(line)) line.firstElementChild.style.minWidth = '2.25rem';
+                if (over(line) && label) { if (!status.dataset.full) { status.dataset.full = label.textContent; status.title = label.textContent.trim(); } label.textContent = ''; status.firstElementChild.setAttribute('aria-label', status.title); }
             }
         }
         let fitSublinesTimer = null;
