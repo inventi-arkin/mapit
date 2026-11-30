@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.22.0" data-released="2026-11-30">
+    <meta name="mapit-version" content="2.23.0" data-released="2026-11-30">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -133,12 +133,34 @@
         .list-row .lr-meta > *, .list-row .lr-chips > * { flex-shrink: 0; }
         .list-row .lr-meta > .lr-module { flex-shrink: 1; min-width: 0; }   /* fitListRows keeps it at least 3rem (or its full width) */
         @media (min-width: 1280px) {
-            .list-row { grid-template-columns: 18px 84px minmax(0, 1fr) 120px 60px 176px 60px 76px 52px; grid-template-rows: 20px 20px; height: 56px;
-                grid-template-areas: "handle rank name module effort status people month moves" "handle rank chips module effort stage people month moves"; }
+            /* 2.23.0 (design/roadmap-views-revamp.md M): the execution row has no Target column (every row is in that month) */
+            .list-row { grid-template-columns: 18px 44px minmax(0, 1fr) 130px 60px 210px 84px 52px; grid-template-rows: 20px 20px; height: 56px;
+                grid-template-areas: "handle rank name module effort status people moves" "handle rank chips module effort stage people moves"; }
+            .list-row .lr-month { display: none; }
             .list-row .lr-handle { display: block; grid-area: handle; }
             .list-row .lr-status, .list-row .lr-meta { display: contents; }
             .list-row .lr-state { grid-area: status; } .list-row .lr-stage { grid-area: stage; } .list-row .lr-module { grid-area: module; }
             .list-row .lr-effort { grid-area: effort; } .list-row .lr-chips { grid-area: chips; overflow: hidden; } .list-row .lr-people { grid-area: people; }
+        }
+        /* 2.23.0 Quarterly (plan) and Modules (lifecycle) rows: 2 lines on phones, one grid line on desktop */
+        .list-row.lr-compact { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 20px 18px; grid-template-areas: "rank name moves" "sub sub sub"; height: 52px; }
+        .list-row.lr-compact .lr-sub { grid-area: sub; padding-left: 2.75rem; display: flex; align-items: center; gap: .375rem; min-width: 0; overflow: hidden; white-space: nowrap; }
+        .list-row.lr-compact .lr-sub > * { flex-shrink: 0; } .list-row.lr-compact .lr-sub > .lr-module { flex-shrink: 1; }
+        .list-row.lr-compact .lr-month { display: inline; }
+        .list-row.lr-mode-module { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "sub"; height: 48px; }
+        .list-row.lr-mode-module .lr-sub { padding-left: 0; }
+        /* the sticky column header sits on top: snapped cards stop below it */
+        @media (min-width: 1280px) { #roadmap-scroll-wrapper:has(.list-columns-wrap) { scroll-padding-top: 48px; } }
+        .list-columns.lr-cols-month { grid-template-columns: 18px 44px minmax(0, 1fr) 130px 60px 210px 84px 52px; }
+        .list-columns.lr-cols-quarter { grid-template-columns: 18px 44px minmax(0, 1fr) 150px 64px 230px 52px; }
+        .list-columns.lr-cols-module { grid-template-columns: minmax(0, 1fr) 120px 230px; }
+        @media (min-width: 1280px) {
+            .list-row.lr-mode-quarter { grid-template-columns: 18px 44px minmax(0, 1fr) 150px 64px 230px 52px; grid-template-rows: 32px; height: 48px;
+                grid-template-areas: "handle rank name module month status moves"; }
+            .list-row.lr-mode-module { grid-template-columns: minmax(0, 1fr) 120px 230px; grid-template-rows: 28px; height: 44px; grid-template-areas: "name month status"; }
+            .list-row.lr-compact .lr-sub { display: contents; }
+            .list-row.lr-compact .lr-module { grid-area: module; align-self: center; } .list-row.lr-compact .lr-month { grid-area: month; align-self: center; }
+            .list-row.lr-compact .lr-state { grid-area: status; align-self: center; }
         }
         /* 2.19.0: on a full Editor phone line the At-risk pill keeps only its 🚩 (title and screen-reader text keep the reason) */
         .risk-pill.risk-compact .risk-word { display: none; }
@@ -2876,6 +2898,8 @@
                 renderModulesView(items);
             }
 
+            const colMode = { quarter: 'quarter', month: 'month', module: 'module' }[activePerspective];
+            if (colMode && roadmapContainer.querySelector('.list-row, .list-block')) roadmapContainer.insertAdjacentHTML('afterbegin', viewColumnsHtml(colMode, colMode !== 'module'));
             if (!roadmapContainer.children.length) {
                 roadmapContainer.innerHTML = `
                     <div class="text-center py-16 text-slate-500">
@@ -2920,40 +2944,61 @@
         const quarterOf = ym => `${ym.slice(0, 4)}-Q${Math.ceil(parseInt(ym.slice(5, 7), 10) / 3)}`;
 
         // ---- Building blocks ----
-        const LIST_COLS = 'xl:grid-cols-[18px_84px_minmax(0,1fr)_120px_60px_176px_60px_76px_52px]';
-        function listColumnsHtml() {
-            return `<div class="list-columns hidden xl:grid ${LIST_COLS} gap-2 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-t border-slate-100" aria-hidden="true">
-                <span></span><span>#</span><span>Deliverable</span><span>Module</span><span>Effort</span><span>Status</span><span>People</span><span>Target</span><span></span></div>`;
+        // 2.23.0 (specs/roadmap-views-revamp.md, design/roadmap-views-revamp.md): each view at its own level.
+        //   Annual = goals + module lines · Quarterly = plan rows (lr-mode-quarter) · Monthly = execution rows · Modules = lifecycle rows (lr-mode-module).
+        //   One column header per view (sticky), one rank chip, "✓ Done" in one piece, the same header metrics everywhere.
+        const VIEW_COLS = {
+            month: ['#', 'Deliverable', 'Module', 'Effort', 'Status', 'People'],
+            quarter: ['#', 'Deliverable', 'Module', 'Month', 'Status'],
+            module: ['Deliverable', 'Month', 'Status']
+        };
+        // Sticky column header, once per view, lined up with the cards (the timeline labels take the left on md+)
+        function viewColumnsHtml(mode, withTimeline) {
+            const cols = VIEW_COLS[mode];
+            if (!cols) return '';
+            const spacer = withTimeline ? '<div class="hidden md:block w-20 shrink-0"></div><div class="hidden md:block w-5 shrink-0"></div>' : '';
+            const lead = mode === 'module' ? '' : '<span></span>';
+            const tail = mode === 'module' ? '' : '<span></span>';
+            return `<div class="list-columns-wrap sticky top-0 z-20 hidden xl:flex gap-3 pb-1 bg-white/95 backdrop-blur-sm" aria-hidden="true">${spacer}
+                <div class="list-columns lr-cols-${mode} flex-1 min-w-0 grid gap-2 px-3 py-1.5 border border-slate-200 border-l-[3px] rounded-xl bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">${lead}${cols.map(c => `<span>${c}</span>`).join('')}${tail}</div></div>`;
         }
-        // Deliverable rows of one list, in rank order (place = position in this list)
-        function listRowsHtml(roadmap, items, listKey, withPlace = true) {
+        // Status in one piece (G-4): "✓ Done", or dot + word + bar + %; the stage line only in execution rows
+        function doneHtml() { return '<span class="status-done text-xs font-semibold text-emerald-700 whitespace-nowrap">✓ Done</span>'; }
+        function stateHtml(item, roadmap, warn = '') {
+            const id = currentStageId(item), status = statusForStage(id), pct = stageProgress(item);
+            if (status === 'done') return `<span class="lr-state flex items-center gap-1.5 min-w-0" title="${escapeHtml(`Status: Done · ${stageName(id)}`)}">${doneHtml()}${warn}</span>`;
+            return `<span class="lr-state flex items-center gap-1.5 min-w-0" title="${escapeHtml(`Status: ${STATUS_LABELS[status]} · Stage: ${stageName(id)} · ${pct}%`)}"><span class="w-2 h-2 rounded-full shrink-0 ${STATUS_DOT[status]}" aria-hidden="true"></span><span class="status-text text-slate-700 xl:font-semibold whitespace-nowrap">${escapeHtml(STATUS_LABELS[status])}</span><span class="hidden xl:block flex-1 min-w-[1.5rem] max-w-[4rem] h-1.5 bg-slate-100 rounded-full overflow-hidden" aria-hidden="true"><span class="block h-full rounded-full ${stageColor(id)[1]}" style="width:${pct}%"></span></span><span class="status-pct tabular-nums text-slate-700">${pct}%</span>${warn}</span>`;
+        }
+        const listShownItems = items => showDone || timelineExplicitDone ? items : items.filter(i => !isDoneItem(i));
+        function allDoneLineHtml(n) {
+            return `<div class="list-all-done px-3 py-2 text-[11px] italic text-slate-500 border-t border-slate-100">All ${n} done · <button type="button" onclick="event.stopPropagation(); toggleShowDone()" class="not-italic font-semibold text-brand-700 hover:underline">Show</button></div>`;
+        }
+        // Monthly (execution) rows: rank, name + chips, module, effort, status with stage, people (no Target: V-1.1)
+        function listRowsHtml(roadmap, items, listKey) {
             const all = sortByRank(roadmap, items);
-            const rows = showDone || timelineExplicitDone ? all : all.filter(i => !isDoneItem(i));
-            if (all.length && !rows.length) return `<div class="list-all-done px-3 py-2 text-[11px] italic text-slate-500 border-t border-slate-100">All ${all.length} done · <button type="button" onclick="event.stopPropagation(); toggleShowDone()" class="not-italic font-semibold text-brand-700 hover:underline">Show</button></div>`;
+            const rows = listShownItems(all);
+            if (all.length && !rows.length) return allDoneLineHtml(all.length);
             const reorder = canEditActive();
-            const statusText = s => escapeHtml(STATUS_LABELS[s] || s);
-            return listColumnsHtml() + `<div data-rank-list="${escapeHtml(listKey)}">` + rows.map((item, n) => {
+            return `<div data-rank-list="${escapeHtml(listKey)}">` + rows.map(item => {
                 const effort = effortOf(item);
                 const tint = overTint(roadmap, item);
                 const over = overInfo(roadmap, item);
-                const id = currentStageId(item), status = statusForStage(id), pct = stageProgress(item);
-                const stageText = id === 'done' ? 'All stages complete' : stageLabel(id);
-                const month = escapeHtml(item.date ? formatMonthYear(item.date) : 'TBD');
+                const id = currentStageId(item), done = statusForStage(id) === 'done';
                 const team = (item.team || []).filter(t => t?.email);
                 const sprintsOf = itemSprints(item);
                 const comments = commentChipHtml('milestone', item);
-                // ⚠: one per layout (phones by the month, desktop after the %); hover / screen readers get the full reason
+                // ⚠: one per layout (phones at the end of line 2, desktop after the %); hover / screen readers get the full reason
                 const warn = cls => over ? `<span class="over-tag ${cls} items-center text-rose-600 shrink-0" title="${escapeHtml(over)}"><i class="over-icon ph-bold ph-warning text-[13px]" aria-hidden="true"></i><span class="sr-only">${escapeHtml(over)}</span></span>` : '';
+                const rs = riskState(item);
+                const stage = rs.atRisk ? `<span class="lr-stage lr-risk min-w-0 truncate xl:self-start flex items-center gap-1">${riskPillHtml(item, rs)}<span class="hidden xl:inline truncate text-[11px] text-rose-700">· ${escapeHtml(rs.reason)}</span></span>`
+                    : done ? '<span class="lr-stage"></span>' : `<span class="lr-stage stage-line min-w-0 truncate xl:self-start"><span class="xl:hidden">· </span>${escapeHtml(stageLabel(id))}</span>`;
                 return `<div onclick="openItemDetails('${escapeHtml(item.id)}')" role="button" tabindex="0" data-rank-id="${escapeHtml(item.id)}" ${item.description ? `title="${escapeHtml(item.description)}"` : ''}
-                    class="list-row group/row px-3 py-1.5 xl:py-2 text-xs border-t border-slate-100 border-l-2 border-l-transparent ${tint || 'hover:bg-slate-50'} cursor-pointer">
+                    class="list-row lr-mode-month group/row px-3 py-1.5 xl:py-2 text-xs border-t border-slate-100 border-l-2 border-l-transparent ${tint || 'hover:bg-slate-50'} cursor-pointer">
                     <span class="lr-handle self-center">${reorder ? reorderHtml(item) : ''}</span>
-                    <span class="lr-rank flex items-center gap-1 shrink-0 self-center">${rankChipHtml(roadmap, item, withPlace ? n + 1 : 0)}</span>
+                    <span class="lr-rank flex items-center gap-1 shrink-0 self-center">${rankChipHtml(roadmap, item)}</span>
                     <span class="lr-name list-name font-bold text-slate-900 min-w-0 flex items-center"><span class="truncate min-w-0">${escapeHtml(item.name)}</span></span>
-                    <span class="lr-status text-[11px] text-slate-500">
-                        <span class="lr-state flex items-center gap-1.5 min-w-0 shrink-0 xl:shrink" title="${escapeHtml(`Status: ${STATUS_LABELS[status]} · Stage: ${stageName(id)} · ${pct}%`)}"><span class="w-2 h-2 rounded-full shrink-0 ${STATUS_DOT[status]}" aria-hidden="true"></span><span class="status-text text-slate-700 xl:font-semibold">${escapeHtml(STATUS_LABELS[status])}</span><span class="hidden xl:block flex-1 min-w-[1.5rem] h-1.5 bg-slate-100 rounded-full overflow-hidden" aria-hidden="true"><span class="block h-full rounded-full ${stageColor(id)[1]}" style="width:${pct}%"></span></span><span class="status-pct tabular-nums ${pct >= 100 ? 'text-emerald-600' : 'text-slate-700'}">${pct}%</span>${warn('hidden xl:inline-flex')}</span>
-                        ${(() => { const rs = riskState(item); return rs.atRisk ? `<span class="lr-stage lr-risk min-w-0 truncate xl:self-start flex items-center gap-1">${riskPillHtml(item, rs)}<span class="hidden xl:inline truncate text-[11px] text-rose-700">· ${escapeHtml(rs.reason)}</span></span>` : `<span class="lr-stage stage-line min-w-0 truncate xl:self-start"><span class="xl:hidden">· </span>${escapeHtml(stageText)}</span>`; })()}
-                    </span>
-                    <span class="lr-month flex items-center justify-end xl:justify-start gap-1 whitespace-nowrap text-[11px] xl:text-xs ${over ? 'text-rose-700 font-semibold' : 'text-slate-600'} self-center">${warn('inline-flex xl:hidden')}${month}</span>
+                    <span class="lr-status text-[11px] text-slate-500">${stateHtml(item, roadmap, warn('hidden xl:inline-flex'))}${stage}</span>
+                    <span class="lr-month flex items-center justify-end gap-1 self-center">${warn('inline-flex xl:hidden')}</span>
                     <span class="lr-meta text-[11px] text-slate-500">
                         <span class="lr-module truncate text-brand-600 font-semibold xl:self-center" title="${escapeHtml(item.module)}">${escapeHtml(item.module)}</span>
                         <span class="lr-effort xl:self-center ${effort ? 'xl:text-slate-700' : 'text-slate-400'}" ${effort ? 'data-fit="4" data-fit-label="' + escapeHtml(fmtDays(effort)) + '"' : 'title="Not estimated"'}>${effort ? '<span class="xl:hidden">· </span>' + fmtDays(effort) : '<span class="hidden xl:inline">—</span>'}</span>
@@ -2964,11 +3009,36 @@
                 </div>`;
             }).join('') + '</div>';
         }
+        // Quarterly (plan) and Modules (lifecycle) rows: name, module / month, status in one piece; no people, effort, stage, comments
+        function compactRowsHtml(roadmap, items, listKey, mode, { sorted = false } = {}) {
+            const all = sorted ? items : sortByRank(roadmap, items);
+            const rows = listShownItems(all);
+            if (all.length && !rows.length) return allDoneLineHtml(all.length);
+            const quarter = mode === 'quarter';
+            const reorder = quarter && canEditActive();
+            return `<div ${quarter ? `data-rank-list="${escapeHtml(listKey)}"` : ''}>` + rows.map(item => {
+                const over = quarter ? overInfo(roadmap, item) : null;
+                const rs = riskState(item);
+                const flags = `${rs.atRisk ? riskPillHtml(item, rs) : ''}${over ? `<span class="over-tag inline-flex items-center text-rose-600 shrink-0" title="${escapeHtml(over)}"><i class="over-icon ph-bold ph-warning text-[13px]" aria-hidden="true"></i><span class="sr-only">${escapeHtml(over)}</span></span>` : ''}`;
+                const month = quarter ? (item.date ? formatMonthYear(item.date).split(' ')[0] : 'TBD') : (item.date ? formatMonthYear(item.date) : 'No target month');
+                return `<div onclick="openItemDetails('${escapeHtml(item.id)}')" role="button" tabindex="0" data-rank-id="${escapeHtml(item.id)}" ${item.description ? `title="${escapeHtml(item.description)}"` : ''}
+                    class="list-row lr-compact lr-mode-${mode} group/row px-3 text-xs border-t border-slate-100 border-l-2 border-l-transparent ${over ? overTint(roadmap, item) : 'hover:bg-slate-50'} cursor-pointer">
+                    ${quarter ? `<span class="lr-handle self-center">${reorder ? reorderHtml(item) : ''}</span><span class="lr-rank flex items-center shrink-0 self-center">${rankChipHtml(roadmap, item)}</span>` : ''}
+                    <span class="lr-name list-name font-bold text-slate-900 min-w-0 flex items-center gap-1.5"><span class="truncate min-w-0">${escapeHtml(item.name)}</span>${flags}</span>
+                    <span class="lr-sub text-[11px] text-slate-500">
+                        ${quarter ? `<span class="lr-module truncate text-brand-600 font-semibold min-w-0" title="${escapeHtml(item.module)}">${escapeHtml(item.module)}</span><span class="xl:hidden text-slate-300">·</span>` : ''}
+                        <span class="lr-month whitespace-nowrap ${quarter ? '' : 'xl:text-xs'} text-slate-600">${escapeHtml(month)}</span><span class="xl:hidden text-slate-300">·</span>
+                        ${stateHtml(item, roadmap)}
+                    </span>
+                    ${quarter ? `<span class="lr-moves flex justify-end self-center">${reorder ? moveButtonsHtml(item) : ''}</span>` : ''}
+                </div>`;
+            }).join('') + '</div>';
+        }
         // 2.16.0 (design/row-layout.md R-4): hide data-fit parts (1 = first) until the line fits; "+N" counts and names them
         function fitListRows(root = document.getElementById('roadmap-container')) {
             if (!root) return;
             const desk = window.matchMedia('(min-width: 1280px)').matches;
-            root.querySelectorAll('.list-row').forEach(row => {
+            root.querySelectorAll('.list-row:not(.lr-compact)').forEach(row => {
                 if (!row.offsetParent) return;
                 const line = row.querySelector(desk ? '.lr-chips' : '.lr-meta');
                 const more = row.querySelector('.fit-more');
@@ -3002,27 +3072,30 @@
         // Rows are drawn by several paths (render, opening a card, Show done…): fit after any of them
         new MutationObserver(queueFitListRows).observe(document.getElementById('roadmap-container') || document.body, { childList: true, subtree: true });
 
+        // G-1: the same header metrics everywhere: "n deliverables · d done · 🚩 r · <extra>" + bar + %
+        function listSummaryHtml(items, extraHtml = '') {
+            const done = items.filter(isDoneItem).length, risk = items.filter(i => riskState(i).atRisk).length, pct = itemsProgress(items);
+            return `<span class="list-counts text-[11px] font-semibold text-slate-600 whitespace-nowrap">${pluralize(items.length, 'deliverable')} · ${done} done${risk ? ` · <span class="list-risk text-rose-700" title="${risk} at risk">🚩 ${risk}</span>` : ''}</span>
+                ${extraHtml || ''}
+                <span class="flex items-center gap-1.5">${pctBar(pct, 'w-12 sm:w-16')}<span class="list-pct text-[11px] font-semibold tabular-nums text-slate-600 w-8">${pct}%</span></span>`;
+        }
         // A collapsible header (level 1 = card header, level 2 = sub-period row) and its body
-        function listBlockHtml({ key, defaultOpen, title, sub, items, loadHtml, drill, level, body, attrs = '', theme = null }) {
+        function listBlockHtml({ key, defaultOpen, title, sub, items, loadHtml, drill, level, body, attrs = '', theme = null, extraHtml = '' }) {
             listKeys.set(key, defaultOpen);
             listBodies.set(key, body);
             const open = isListOpen(key);
-            const done = items.filter(i => i.status === 'done').length;
-            const summary = `${pluralize(items.length, 'deliverable')} · ${done} done`;
             return `<div class="list-block ${level === 1 ? '' : 'border-t border-slate-100'}" data-list-block="${escapeHtml(key)}" ${attrs}>
                 <div class="list-head flex items-center gap-1 pr-2 ${level === 1 ? 'bg-slate-50/80' : 'bg-white'} hover:bg-brand-50/40">
                     <button type="button" onclick="toggleListBlock(this)" data-list-key="${escapeHtml(key)}" aria-expanded="${open}" class="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 ${level === 1 ? 'py-2.5' : 'py-2'} text-left">
                         <i class="list-caret ph-bold ${open ? 'ph-caret-down' : 'ph-caret-right'} text-[10px] text-slate-500 shrink-0" aria-hidden="true"></i>
                         <span class="${level === 1 ? 'text-sm font-black' : 'text-xs font-bold'} text-slate-900">${escapeHtml(title)}</span>
                         ${sub ? `<span class="text-[10px] text-slate-500 font-medium whitespace-nowrap">${escapeHtml(sub)}</span>` : ''}
-                        <span class="list-summary w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-4 sm:pl-0">
-                            <span class="text-[11px] font-semibold text-slate-600 whitespace-nowrap">${summary}</span>
-                            ${loadHtml || pctBar(itemsProgress(items), 'w-12 sm:w-16')}
-                        </span>
+                        <span class="list-summary w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-4 sm:pl-0">${listSummaryHtml(items, loadHtml)}</span>
                     </button>
                     ${drill ? `<button type="button" onclick="drillDown('${drill.perspective}', '${escapeHtml(drill.period)}')" aria-label="${escapeHtml(drill.label)}" title="${escapeHtml(drill.label)}" class="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-slate-500 hover:bg-white hover:text-brand-600"><i class="ph-bold ph-arrow-right text-xs" aria-hidden="true"></i></button>` : ''}
                 </div>
                 ${theme ? `<div class="${level === 1 ? 'bg-slate-50/80' : 'bg-white'}">${themeLineHtml(getActiveRoadmap(), theme.key, theme.kind)}</div>` : ''}
+                ${extraHtml ? `<div class="list-extra ${level === 1 ? 'bg-slate-50/80' : 'bg-white'} px-3 pb-2 pl-8">${extraHtml}</div>` : ''}
                 <div class="list-body ${open ? '' : 'hidden'} ${level === 2 ? 'md:pl-5' : ''}" data-list-body="${escapeHtml(key)}">${open ? body() : ''}</div>
             </div>`;
         }
@@ -3067,7 +3140,15 @@
             const expand = keys.some(k => !isListOpen(k));
             keys.forEach(k => listState.set(k, expand));
             const active = getActiveRoadmap();
-            if (active) renderTimeline(active.items || []);
+            if (!active) return;
+            renderTimeline(active.items || []);
+            // 2.23.0: opening a quarter builds its module lines, which register new keys; give them the same state
+            for (let pass = 0; pass < 3; pass++) {
+                const fresh = [...listKeys.keys()].filter(k => !listState.has(k) || listState.get(k) !== expand);
+                if (!fresh.length) break;
+                fresh.forEach(k => listState.set(k, expand));
+                renderTimeline(active.items || []);
+            }
         };
         function updateAnnualToggle() {
             const toggle = document.getElementById('annual-expand-toggle');
@@ -3090,7 +3171,6 @@
                 listState.set(`Q|${y}|${q.slice(1)}`, true);
             } else if (perspective === 'month') {
                 listState.set(`M|${period}`, true);
-                listState.set(`Q|${period.slice(0, 4)}|${Math.ceil(parseInt(period.slice(5, 7), 10) / 3)}`, true);
             }
         }
 
@@ -3100,17 +3180,52 @@
             items.forEach(i => { if (i.date) (g[i.date] = g[i.date] || []).push(i); });
             return g;
         }
-        function backlogSection(roadmap, unscheduled) {
+        // Deliverables with no target month, in the view's own form
+        function backlogSection(roadmap, unscheduled, mode) {
             if (!unscheduled.length || !(activeSubfilter === 'ALL' || activeSubfilter === 'Unscheduled')) return;
             const backlogEffort = unscheduled.reduce((s, i) => s + effortOf(i), 0);
             listSection({ label: 'TBD', sublabel: 'Backlog', muted: true, card: listBlockHtml({
                 key: 'TBD', defaultOpen: false, title: 'No date yet', items: unscheduled, level: 1,
-                loadHtml: loadVisible(roadmap) && backlogEffort ? `<span class="text-[11px] font-semibold text-slate-600 whitespace-nowrap">${fmtDays(backlogEffort)} not scheduled</span>` : '',
-                body: () => listRowsHtml(roadmap, unscheduled, 'TBD')
+                loadHtml: mode === 'month' && loadVisible(roadmap) && backlogEffort ? `<span class="text-[11px] font-semibold text-slate-600 whitespace-nowrap">· ${fmtDays(backlogEffort)} not scheduled</span>` : '',
+                body: () => mode === 'annual' ? annualModulesHtml(roadmap, unscheduled, 'TBD') : mode === 'quarter' ? compactRowsHtml(roadmap, unscheduled, 'TBD', 'quarter') : listRowsHtml(roadmap, unscheduled, 'TBD')
             }) });
         }
 
-        // 1. Annual: year cards -> quarter rows -> deliverables
+        // 1. Annual (V-2): year card (objective) -> quarter rows (theme) -> module lines -> deliverable names + status
+        function annualModulesHtml(roadmap, list, scope) {
+            const mods = {};
+            list.forEach(i => { const m = i.module || 'General'; (mods[m] = mods[m] || []).push(i); });
+            return Object.entries(mods).map(([m, l]) => ({ m, l, pct: itemsProgress(l) }))
+                .sort((a, b) => a.pct - b.pct || annualCollator.compare(a.m, b.m))
+                .map(({ m, l, pct }) => {
+                    const key = `AM|${scope}|${m}`;
+                    const body = () => annualNamesHtml(roadmap, l);
+                    listKeys.set(key, false);
+                    listBodies.set(key, body);
+                    const open = isListOpen(key);
+                    const done = l.filter(isDoneItem).length, risk = l.filter(i => riskState(i).atRisk).length;
+                    return `<div class="list-block am-block border-t border-slate-50" data-list-block="${escapeHtml(key)}" data-module="${escapeHtml(m)}">
+                        <button type="button" onclick="toggleListBlock(this)" data-list-key="${escapeHtml(key)}" aria-expanded="${open}" class="am-line w-full h-11 flex items-center gap-2 sm:gap-3 px-3 pl-6 text-left hover:bg-slate-50">
+                            <i class="list-caret ph-bold ${open ? 'ph-caret-down' : 'ph-caret-right'} text-[10px] text-slate-400 shrink-0" aria-hidden="true"></i>
+                            <span class="am-name text-[13px] font-bold text-slate-800 truncate min-w-[6rem] flex-1 sm:flex-none sm:w-48">${escapeHtml(m)}</span>
+                            <span class="am-count text-[11px] text-slate-500 whitespace-nowrap"><span class="hidden sm:inline">${pluralize(l.length, 'deliverable')} · ${done} done</span><span class="sm:hidden">${done}/${l.length} done</span></span>
+                            ${risk ? `<span class="am-risk inline-flex items-center gap-0.5 h-4 px-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold shrink-0" title="${risk} at risk"><span aria-hidden="true">🚩</span>${risk}<span class="sr-only"> at risk</span></span>` : ''}
+                            <span class="sm:ml-auto flex items-center gap-1.5 shrink-0">${pctBar(pct, 'w-10 sm:w-24')}<span class="text-[11px] font-semibold tabular-nums text-slate-600 w-8">${pct}%</span></span>
+                        </button>
+                        <div class="list-body ${open ? '' : 'hidden'}" data-list-body="${escapeHtml(key)}">${open ? body() : ''}</div>
+                    </div>`;
+                }).join('');
+        }
+        function annualNamesHtml(roadmap, list) {
+            const all = sortByRank(roadmap, list), rows = listShownItems(all);
+            if (all.length && !rows.length) return allDoneLineHtml(all.length);
+            return rows.map(i => {
+                const rs = riskState(i), status = statusForStage(currentStageId(i));
+                return `<button type="button" class="am-item w-full h-8 flex items-center gap-2 pl-14 pr-3 text-left text-xs hover:bg-slate-50" data-rank-id="${escapeHtml(i.id)}" onclick="openItemDetails('${escapeHtml(i.id)}')">
+                    <span class="text-slate-300" aria-hidden="true">•</span><span class="truncate min-w-0 text-slate-800">${escapeHtml(i.name)}</span><span class="text-slate-300" aria-hidden="true">·</span>
+                    ${status === 'done' ? doneHtml() : `<span class="whitespace-nowrap text-slate-600"><span class="inline-block w-1.5 h-1.5 rounded-full align-middle ${STATUS_DOT[status]}" aria-hidden="true"></span> ${escapeHtml(STATUS_LABELS[status])}</span>`}${rs.atRisk ? riskPillHtml(i, rs) : ''}</button>`;
+            }).join('');
+        }
         function renderAnnualTimeline(items) {
             const roadmap = getActiveRoadmap();
             const years = {};
@@ -3123,7 +3238,7 @@
             const openQuarters = defaultOpenSet(quarterKeys, quarterOf(nowYm()));
             shown.forEach(year => {
                 const yItems = years[year];
-                const done = yItems.filter(i => i.status === 'done').length;
+                const done = yItems.filter(isDoneItem).length;
                 const body = () => [1, 2, 3, 4].map(n => {
                     const qKey = `Q${n}`;
                     const qItems = yItems.filter(i => Math.ceil(parseInt(i.date.slice(5, 7), 10) / 3) === n);
@@ -3131,9 +3246,8 @@
                     return listBlockHtml({
                         key: `Q|${year}|${n}`, defaultOpen: openQuarters.has(`${year}-Q${n}`), title: qKey, sub: QUARTER_MONTHS[qKey], items: qItems, level: 2,
                         attrs: `data-quarter="${qKey} ${year}"`, theme: { key: `${year}-Q${n}`, kind: 'quarter' },
-                        loadHtml: loadVisible(roadmap) ? quarterLoadHtml(roadmap, year, n) : '',
                         drill: { perspective: 'quarter', period: `${qKey} ${year}`, label: `Open ${qKey} ${year} in the Quarterly view` },
-                        body: () => listRowsHtml(roadmap, qItems, `Q|${year}|${n}`)
+                        body: () => annualModulesHtml(roadmap, qItems, `${year}-Q${n}`)
                     });
                 }).join('');
                 // Register the quarter keys even while the year is closed (Expand all reaches them)
@@ -3142,50 +3256,62 @@
                     key: `Y|${year}`, defaultOpen: openYears.has(year), title: year, items: yItems, level: 1, body, theme: { key: year, kind: 'year' }
                 }) });
             });
-            backlogSection(roadmap, items.filter(i => !i.date));
+            backlogSection(roadmap, items.filter(i => !i.date), 'annual');
         }
 
-        // 2. Quarterly: quarter cards -> month rows -> deliverables
+        // 2. Quarterly (V-3): quarter card (theme, effort vs capacity, month chips) -> one rank-ordered plan list
+        function quarterEffortHtml(roadmap, year, qNum) {
+            if (!loadVisible(roadmap)) return '';
+            const loads = monthLoads(roadmap);
+            let load = 0, cap = 0, anyCap = false;
+            const over = [];
+            for (let m = (qNum - 1) * 3 + 1; m <= qNum * 3; m++) {
+                const ym = `${year}-${String(m).padStart(2, '0')}`;
+                const info = loads.get(ym), c = capacityOf(roadmap, ym);
+                if (c != null) { cap += c; anyCap = true; }
+                if (info) { load += info.load; if (info.level === 'over') over.push(`${formatMonthYear(ym)} over by ${fmtDays(info.load - info.cap)}`); }
+            }
+            if (!load && !anyCap) return '';
+            const l = Math.round(load * 10) / 10;
+            const tone = over.length || (anyCap && load > cap) ? 'text-amber-700' : 'text-slate-600';
+            return `<span class="quarter-load text-[11px] font-semibold ${tone} whitespace-nowrap" ${over.length ? `title="${escapeHtml(over.join('; '))}"` : ''}>· Effort ${anyCap ? `${l} / ${cap}` : l} pd${over.length ? ' <i class="ph-bold ph-warning text-rose-600" aria-hidden="true"></i><span class="sr-only">' + escapeHtml(over.join('; ')) + '</span>' : ''}</span>`;
+        }
         function renderQuarterlyTimeline(items) {
             const roadmap = getActiveRoadmap();
             const quarters = {};
-            items.forEach(i => { if (i.date) { const n = Math.ceil(parseInt(i.date.slice(5, 7), 10) / 3); const k = `${i.date.slice(0, 4)}-Q${n}`; (quarters[k] = quarters[k] || []).push(i); } });
+            items.forEach(i => { if (i.date) { const k = quarterOf(i.date); (quarters[k] = quarters[k] || []).push(i); } });
             const sorted = Object.keys(quarters).sort();
             const label = k => `Q${k.slice(6)} ${k.slice(0, 4)}`;
             const shown = activeSubfilter === 'ALL' ? sorted : sorted.filter(k => label(k) === activeSubfilter);
             const openQuarters = defaultOpenSet(sorted, quarterOf(nowYm()));
-            const allMonths = Object.keys(groupByMonth(items)).sort();
-            const openMonths = defaultOpenSet(allMonths, nowYm());
             shown.forEach(k => {
                 const year = k.slice(0, 4), n = Number(k.slice(6));
                 const qItems = quarters[k];
                 const byMonth = groupByMonth(qItems);
-                const yms = [1, 2, 3].map(j => `${year}-${String((n - 1) * 3 + j).padStart(2, '0')}`);
-                const done = qItems.filter(i => i.status === 'done').length;
-                const body = () => yms.map(ym => {
-                    const mItems = byMonth[ym] || [];
-                    const monthName = formatMonthFull(parseInt(ym.slice(5), 10));
-                    if (!mItems.length) return listEmptyHtml(monthName, '');
-                    return listBlockHtml({
-                        key: `M|${ym}`, defaultOpen: openMonths.has(ym), title: monthName, items: mItems, level: 2,
-                        loadHtml: loadLineHtml(roadmap, ym),
-                        drill: { perspective: 'month', period: ym, label: `Open ${monthName} ${year} in the Monthly view` },
-                        body: () => listRowsHtml(roadmap, mItems, `M|${ym}`)
-                    });
-                }).join('');
-                if (!isListOpen(`Q|${year}|${n}`)) yms.forEach(ym => { if (byMonth[ym]) listKeys.set(`M|${ym}`, openMonths.has(ym)); });
-                const firstMonth = yms.find(ym => byMonth[ym]);
+                const yms = [1, 2, 3].map(j => `${year}-${String((n - 1) * 3 + j).padStart(2, '0')}`).filter(ym => byMonth[ym]);
+                const done = qItems.filter(isDoneItem).length;
+                const chips = `<span class="q-months flex flex-wrap gap-1.5">${yms.map(ym => `<button type="button" class="q-month inline-flex items-center gap-1 h-5 px-2 rounded-md bg-slate-100 hover:bg-brand-50 text-[10px] font-semibold text-slate-600" onclick="drillDown('month', '${ym}')" title="Open ${escapeHtml(formatMonthYear(ym))} in the Monthly view">${escapeHtml(formatMonthYear(ym).split(' ')[0])} <b class="text-slate-800">${byMonth[ym].length}</b></button>`).join('')}</span>`;
                 listSection({ period: label(k), label: `Q${n}`, sublabel: `'${year.slice(2)}`, allDone: done === qItems.length, card: listBlockHtml({
                     key: `Q|${year}|${n}`, defaultOpen: openQuarters.has(k), title: label(k), sub: QUARTER_MONTHS[`Q${n}`], items: qItems, level: 1, theme: { key: k, kind: 'quarter' },
-                    loadHtml: loadVisible(roadmap) ? quarterLoadHtml(roadmap, year, n) : '',
-                    drill: firstMonth ? { perspective: 'month', period: firstMonth, label: `Open ${formatMonthFull(parseInt(firstMonth.slice(5), 10))} ${year} in the Monthly view` } : null,
-                    body
+                    loadHtml: quarterEffortHtml(roadmap, year, n), extraHtml: chips,
+                    drill: yms[0] ? { perspective: 'month', period: yms[0], label: `Open ${formatMonthFull(parseInt(yms[0].slice(5), 10))} ${year} in the Monthly view` } : null,
+                    body: () => compactRowsHtml(roadmap, qItems, `Q|${year}|${n}`, 'quarter')
                 }) });
             });
-            backlogSection(roadmap, items.filter(i => !i.date));
+            backlogSection(roadmap, items.filter(i => !i.date), 'quarter');
         }
 
-        // 3. Monthly: month cards -> deliverables
+        // 3. Monthly (V-4): month card (load, quarter theme) -> execution rows
+        function monthLoadTextHtml(roadmap, ym) {
+            if (!loadVisible(roadmap)) return '';
+            const m = monthLoads(roadmap).get(ym);
+            if (!m) return '';
+            const l = Math.round(m.load * 10) / 10;
+            if (m.cap == null) return m.load ? `<span class="load-line text-[11px] font-semibold text-slate-600 whitespace-nowrap">· Load ${l} pd</span>` : '';
+            const pct = m.cap ? Math.round(m.load / m.cap * 100) : (m.load ? 999 : 0);
+            const [text, word] = { ok: ['text-slate-600', 'OK'], near: ['text-amber-700', 'Near full'], over: ['text-amber-700', `Over by ${fmtDays(m.load - m.cap)}`] }[m.level];
+            return `<span class="load-line load-${m.level} text-[11px] font-semibold ${text} whitespace-nowrap" title="${escapeHtml(`${formatMonthYear(ym)}: ${l} of ${m.cap} pd (${pct}%) · ${word}`)}">· Load ${l} / ${m.cap} pd${m.level === 'over' ? ` · ${escapeHtml(word)}` : ''}</span>`;
+        }
         function renderMonthlyTimeline(items) {
             const roadmap = getActiveRoadmap();
             const byMonth = groupByMonth(items);
@@ -3194,34 +3320,56 @@
             const openMonths = defaultOpenSet(sorted, nowYm());
             shown.forEach(ym => {
                 const mItems = byMonth[ym];
-                const done = mItems.filter(i => i.status === 'done').length;
+                const done = mItems.filter(isDoneItem).length;
                 const [mon, yr] = formatMonthYear(ym).split(' ');
+                const th = roadmap?.themes?.[quarterOf(ym)];
                 listSection({ period: ym, label: mon, sublabel: yr, allDone: done === mItems.length, card: listBlockHtml({
                     key: `M|${ym}`, defaultOpen: openMonths.has(ym), title: `${formatMonthFull(parseInt(ym.slice(5), 10))} ${yr}`, items: mItems, level: 1,
-                    loadHtml: loadLineHtml(roadmap, ym),
+                    loadHtml: monthLoadTextHtml(roadmap, ym),
+                    extraHtml: th?.title ? `<span class="month-theme text-[11px] text-slate-500 truncate block" title="${escapeHtml(th.note ? th.title + ' · ' + th.note : th.title)}"><span aria-hidden="true">🎯</span> Q${quarterOf(ym).slice(6)} · ${escapeHtml(th.title)}</span>` : '',
                     body: () => listRowsHtml(roadmap, mItems, `M|${ym}`)
                 }) });
             });
-            backlogSection(roadmap, items.filter(i => !i.date));
+            backlogSection(roadmap, items.filter(i => !i.date), 'month');
         }
 
-        // 4. Modules: module cards (A–Z) -> deliverables in rank order
+        // 4. Modules (V-5): module cards (metrics, Next) -> deliverables grouped by quarter, month then rank
+        let moduleSort = 'az';
+        window.setModuleSort = function(s) { moduleSort = s === 'lag' ? 'lag' : 'az'; const a = getActiveRoadmap(); if (a) renderTimeline(a.items || []); };
         function renderModulesView(items) {
             const roadmap = getActiveRoadmap();
             const groups = {};
             items.forEach(i => { const m = i.module || 'General'; (groups[m] = groups[m] || []).push(i); });
-            const mods = Object.keys(groups).sort(annualCollator.compare);
+            let mods = Object.keys(groups).sort(annualCollator.compare);
+            if (moduleSort === 'lag') mods = mods.sort((a, b) => itemsProgress(groups[a]) - itemsProgress(groups[b]) || annualCollator.compare(a, b));
             const shown = activeSubfilter === 'ALL' ? mods : mods.filter(m => m === activeSubfilter);
             const soon = new Set([nowYm(), nowYm(1)]);
+            const bar = document.createElement('div');
+            bar.className = 'module-sort flex items-center gap-1.5 text-[11px] text-slate-500';
+            bar.innerHTML = `<span>Sort modules:</span>${[['az', 'A–Z'], ['lag', 'Lagging first']].map(([k, l]) => `<button type="button" data-sort="${k}" aria-pressed="${moduleSort === k}" onclick="setModuleSort('${k}')" class="h-6 px-2.5 rounded-lg font-semibold ${moduleSort === k ? 'bg-brand-50 text-brand-700 border border-brand-200' : 'text-slate-600 border border-slate-200 hover:bg-slate-50'}">${l}</button>`).join('')}`;
+            if (shown.length) roadmapContainer.appendChild(bar);
+            const rankIdx = new Map(sortByRank(roadmap, items).map((i, n) => [i.id, n]));
             shown.forEach(mod => {
                 const mItems = groups[mod];
-                const done = mItems.filter(i => i.status === 'done').length;
                 // Open when it has work in the current or next month; picking it in the Filter opens it
                 const defaultOpen = activeSubfilter === mod || mItems.some(i => soon.has(i.date));
                 if (activeSubfilter === mod) listState.set(`MOD|${mod}`, true);
+                const next = mItems.filter(i => !isDoneItem(i)).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || rankIdx.get(a.id) - rankIdx.get(b.id))[0];
+                const nextHtml = next ? `<span class="mod-next text-[11px] text-slate-600 truncate block"><b class="text-slate-700">Next:</b> ${escapeHtml(next.name)} · ${escapeHtml(next.date ? formatMonthYear(next.date) : 'No target month')}</span>`
+                    : '<span class="mod-next text-[11px] font-semibold text-emerald-700">✓ Everything delivered</span>';
+                const body = () => {
+                    const shownItems = listShownItems(mItems);
+                    if (mItems.length && !shownItems.length) return allDoneLineHtml(mItems.length);
+                    const byQ = {};
+                    shownItems.forEach(i => { const q = i.date ? quarterOf(i.date) : '~'; (byQ[q] = byQ[q] || []).push(i); });
+                    return Object.keys(byQ).sort().map(q => {
+                        const list = byQ[q].sort((a, b) => (a.date || '').localeCompare(b.date || '') || rankIdx.get(a.id) - rankIdx.get(b.id));
+                        return `<p class="mod-quarter px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-t border-slate-100">${q === '~' ? 'No target month' : `Q${q.slice(6)} ${q.slice(0, 4)}`} · ${list.length}</p>` + compactRowsHtml(roadmap, list, `MOD|${mod}|${q}`, 'module', { sorted: true });
+                    }).join('');
+                };
                 const box = document.createElement('div');
                 box.className = 'list-section border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs';
-                box.innerHTML = listBlockHtml({ key: `MOD|${mod}`, defaultOpen, title: mod, items: mItems, level: 1, body: () => listRowsHtml(roadmap, mItems, `MOD|${mod}`, false) });
+                box.innerHTML = listBlockHtml({ key: `MOD|${mod}`, defaultOpen, title: mod, items: mItems, level: 1, extraHtml: nextHtml, body });
                 roadmapContainer.appendChild(box);
             });
         }
@@ -8635,11 +8783,11 @@
         }
 
         // ---- Small HTML pieces ----
-        function rankChipHtml(roadmap, item, place) {
+        function rankChipHtml(roadmap, item) {
             const n = rankOf(roadmap, item.id);
             if (!n) return '';
             const total = (roadmap.items || []).length;
-            return `${place ? `<span class="rank-place w-7 text-[10px] text-slate-500 shrink-0" aria-hidden="true">${ordinal(place)}</span>` : ''}<span class="rank-chip min-w-[2.25rem] text-center text-[10px] font-bold tabular-nums px-1.5 rounded bg-slate-100 text-slate-600 border border-slate-200 shrink-0" title="Rank ${n} of ${total}">#${n}</span>`;
+            return `<span class="rank-chip min-w-[2.25rem] text-center text-[10px] font-bold tabular-nums px-1.5 rounded bg-slate-100 text-slate-600 border border-slate-200 shrink-0" title="Rank ${n} of ${total}">#${n}</span>`;
         }
         // compact: the words hide on phones and only the ⚠ stays
         function overFlagHtml(roadmap, item, compact = false) {
