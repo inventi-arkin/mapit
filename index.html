@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.20.0" data-released="2026-11-30">
+    <meta name="mapit-version" content="2.21.0" data-released="2026-11-30">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -825,6 +825,47 @@
         <aside id="dash-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="dash-drawer-title" class="hidden absolute bg-white shadow-2xl border-slate-200 flex flex-col max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[85vh] max-sm:rounded-t-2xl max-sm:border-t sm:top-0 sm:right-0 sm:h-full sm:w-[380px] sm:border-l">
             <div id="dash-drawer-body" class="p-5 overflow-y-auto custom-scrollbar"></div>
         </aside>
+    </div>
+
+    <!-- 2.21.0 Past updates (design/dashboard-phase2.md L-1): a right panel, a bottom sheet on phones -->
+    <div id="updates-panel" class="hidden fixed inset-0 z-[65] dash-noprint">
+        <div class="absolute inset-0 bg-slate-900/25" onclick="closeUpdatesPanel()"></div>
+        <aside id="updates-panel-box" role="dialog" aria-modal="true" aria-labelledby="updates-title" class="hidden absolute bg-white shadow-2xl border-slate-200 flex flex-col max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[85vh] max-sm:rounded-t-2xl max-sm:border-t sm:top-0 sm:right-0 sm:h-full sm:w-[420px] sm:border-l">
+            <div class="flex items-center gap-2 px-5 pt-5 pb-3 shrink-0"><h3 id="updates-title" class="flex-1 min-w-0 truncate text-base font-black text-slate-900">Updates</h3>
+                <button type="button" id="updates-close" onclick="closeUpdatesPanel()" aria-label="Close" class="w-8 h-8 -mr-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center"><i class="ph-bold ph-x" aria-hidden="true"></i></button></div>
+            <div id="updates-list" class="px-5 pb-5 space-y-3 overflow-y-auto custom-scrollbar"></div>
+        </aside>
+    </div>
+
+    <!-- 2.21.0 Publish update (design/dashboard-phase2.md P-1): Admins and the roadmap's creator -->
+    <div id="publish-modal" role="dialog" aria-modal="true" aria-labelledby="publish-modal-title" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
+        <div class="bg-white sm:rounded-2xl sm:max-w-[560px] w-full h-full sm:h-auto sm:max-h-[92vh] border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between gap-2 px-5 py-3 border-b border-slate-100 shrink-0">
+                <h3 class="min-w-0 text-sm font-black text-slate-900 flex items-center gap-2"><span aria-hidden="true">📣</span><span id="publish-modal-title" class="truncate">Publish update</span></h3>
+                <button type="button" onclick="closePublishModal()" data-dialog-close aria-label="Close" class="text-slate-500 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100"><i class="ph-bold ph-x text-base"></i></button>
+            </div>
+            <div class="p-5 space-y-4 text-xs flex-1 overflow-y-auto custom-scrollbar">
+                <label class="block"><span class="flex justify-between text-[11px] font-bold text-slate-600 mb-1"><span>Summary note <span class="font-normal text-slate-400">(optional)</span></span><span id="publish-note-count" class="font-normal text-slate-400">0/500</span></span>
+                    <textarea id="publish-note" maxlength="500" rows="4" oninput="publishNoteCount()" placeholder="e.g. Billing slipped to Jan; SSO pulled in to Dec." class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-brand-500 outline-none"></textarea></label>
+                <div id="publish-preview" class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1"></div>
+                <div>
+                    <p class="text-[11px] font-bold text-slate-700">Email people about this update <span class="font-normal text-slate-400">(optional)</span></p>
+                    <p class="mt-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">By position</p>
+                    <div id="publish-positions" class="mt-1 flex flex-wrap gap-1.5"></div>
+                    <p class="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">People</p>
+                    <div id="publish-people" class="mt-1 flex flex-wrap gap-1.5 empty:hidden"></div>
+                    <div class="relative mt-1.5"><input id="publish-people-q" type="text" autocomplete="off" placeholder="+ Add people: type a name or email" oninput="renderPublishPeopleResults()" aria-label="Add people" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-brand-500 outline-none">
+                        <div id="publish-people-results" class="hidden absolute z-10 inset-x-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden"></div></div>
+                    <p id="publish-total" class="mt-3 text-xs text-slate-700" aria-live="polite"></p>
+                    <label class="mt-2 flex items-center gap-2 text-xs text-slate-700"><input id="publish-remember" type="checkbox" class="accent-brand-600"> Remember my selection for this roadmap</label>
+                </div>
+                <p id="publish-error" class="hidden text-[11px] font-semibold text-rose-600" role="alert"></p>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+                <button type="button" onclick="closePublishModal()" class="ctl ctl-quiet">Cancel</button>
+                <button type="button" id="publish-go" onclick="publishUpdate()" class="ctl ctl-primary">Publish</button>
+            </div>
+        </div>
     </div>
 
     <!-- ======================================================= -->
@@ -4470,6 +4511,8 @@
                 case 'feedback.created': return ['Feedback added'].concat(changes.map(c => `${FIELD_LABELS[c.f] || c.f}: ${c.to}`));
                 case 'feedback.updated': return changes.length ? changes.map(line) : ['Feedback updated'];
                 case 'roadmap.moved': return ['Moved into the shared workspace'];
+                case 'roadmap.update_published': return [`Published an update (emailed ${changes.find(c => c.f === 'emailed')?.to || 0})`];
+                case 'roadmap.update_deleted': return [`Deleted the update of ${changes.find(c => c.f === 'published')?.to || ''}`];
                 default: return [entry.action];
             }
         }
@@ -4880,8 +4923,10 @@
                 const what = n.kind === 'reply' ? `replied to you on ${where}${label}` : n.kind === 'mention' ? `mentioned you on ${where}${label}`
                     : n.kind === 'assigned' ? `assigned you a task on ${label}`   // 2.15.0 (E-5)
                     : n.kind === 'added' ? `added you to ${label} ${t.role === 'owner' ? 'as Owner' : 'as a team member'}`   // 2.15.0 (E-6)
+                    : n.kind === 'update' ? `<span aria-hidden="true">📣</span> published an update to ${label}`   // 2.21.0
+
                     : `commented on your ${t.type === 'feedback' ? 'feedback' : 'deliverable'} ${label}`;
-                const quote = n.kind === 'added' ? escapeHtml(n.text || '') : `"${escapeHtml(n.text || '')}"`;
+                const quote = n.kind === 'added' || n.kind === 'update' ? escapeHtml(n.text || '') : `"${escapeHtml(n.text || '')}"`;
                 const mailed = n.emailedAt ? ' <i class="fy-mailed ph ph-envelope-simple text-[12px] align-[-2px]" title="Also sent to your email" aria-label="Also sent to your email"></i>' : '';
                 return `<button type="button" class="fy-item w-full text-left flex gap-3 px-4 py-3 border-b border-slate-50 hover:bg-slate-50 ${n.read ? '' : 'bg-brand-50/40'}" data-fy="${escapeHtml(n.id)}" data-kind="${escapeHtml(n.kind || '')}" onclick="openForYou('${escapeHtml(n.id)}')">${avatarHtml(n.by || {}, '', 'sm')}<span class="flex-1 min-w-0 text-xs"><b class="text-slate-900">${escapeHtml(liveName(n.by) || 'Someone')}</b> ${what}<span class="block text-slate-500 truncate mt-0.5">${quote}</span><span class="block text-[11px] text-slate-400 mt-0.5" title="${escapeHtml(formatPHT(n.at))}">${escapeHtml(formatRelativeTime(n.at))}${mailed}</span></span>${n.read ? '' : '<span class="w-2 h-2 mt-1.5 rounded-full bg-brand-500 shrink-0" aria-label="Unread"></span>'}</button>`;
             }).join('');
@@ -4903,6 +4948,7 @@
             closeActivityPanel(true, false);
             const t = n.target || {};
             if (!roadmaps.some(r => r.id === t.roadmapId && !r.deletedAt)) { showSaveStatus('info', 'That roadmap is no longer available.'); return; }
+            if (n.kind === 'update') { if (getActiveRoadmap()?.id !== t.roadmapId) selectRoadmap(t.roadmapId); switchView('dashboard'); return; }   // 2.21.0
             if (t.type === 'feedback') openFeedbackComments(t.id, t.roadmapId);
             else if (n.kind === 'assigned') openItemOn(t.roadmapId, t.id, 'tasks', t.taskId);
             else if (n.kind === 'added') openItemOn(t.roadmapId, t.id, 'details');
@@ -8262,6 +8308,7 @@
             const oldRole = myRole;
             onActivitySeenChanged(data);
             myDashSeenAt = data?.dashboardSeenAt || null;
+            myPublishPrefs = data?.publishPrefs && typeof data.publishPrefs === 'object' ? data.publishPrefs : {};
             myEmailNotify = data?.emailNotify !== false;
             renderEmailSwitch();
             if (newRole === oldRole) return;
@@ -9838,6 +9885,12 @@
                 case 'workspace.sprints_changed': text = `${who} changed the sprint calendar (${escapeHtml(changes[0]?.to || '')})`; break;
                 case 'feedback.created': text = `${who} added feedback ${q(label)}`; break;
                 case 'roadmap.created': text = `${who} created roadmap ${q(label)}`; break;
+                case 'roadmap.update_published': {   // 2.21.0
+                    const nt = changes.find(c => c.f === 'note')?.to || '', em = Number(changes.find(c => c.f === 'emailed')?.to) || 0;
+                    text = `${who} published an update to ${q(label)}${nt && nt !== '(no note)' ? `: <span class="text-slate-600">"${escapeHtml(nt.length > 90 ? nt.slice(0, 90) + '…' : nt)}"</span>` : ''}${em ? ` · emailed ${em}` : ''}`;
+                    break;
+                }
+                case 'roadmap.update_deleted': text = `${who} deleted the ${escapeHtml(changes.find(c => c.f === 'published')?.to || '')} update of ${q(label)}`; break;
                 case 'roadmap.updated': text = `${who} renamed roadmap ${q(changes[0]?.from ?? label)} to ${q(changes[0]?.to)}`; break;
                 case 'roadmap.sprints_changed': case 'roadmap.workflow_changed': {
                     const what = e.action === 'roadmap.sprints_changed' ? 'sprint calendar' : 'workflow';
@@ -10809,6 +10862,9 @@
             saveDashboardSeen();
             closeDashDrawer(false);
             stopDashMoves();
+            closeUpdatesPanel(false);
+            closePublishModal();
+            stopDashUpdates();
         }
         function saveDashboardSeen() {
             if (dashSeenSaved || !useCloudPersistence || !myEmail() || !myRole) return;
@@ -10898,8 +10954,9 @@
                 body.innerHTML = `<div class="dash-card dash-w1 text-center py-16 text-xs text-slate-500">Loading the Dashboard…</div>`;
                 return;
             }
+            syncDashUpdates(roadmap);
             const key = dashPeriodKey(), year = key.slice(0, 4), isYear = key.length === 4, curQ = quarterOf(nowYm());
-            const editable = canEditActive();
+            const editable = canEditActive(), publisher = canPublish(roadmap);
             const all = dashItems(roadmap);
             const bucketOf = new Map(all.map(i => [i.id, dashBucket(i)]));
             const inPeriod = all.filter(i => inDashPeriod(i, key));
@@ -10924,10 +10981,12 @@
                     <span class="hidden print:inline text-xs font-semibold text-slate-600">${escapeHtml(dashPeriodLabel(key))}</span>
                     <span class="dash-asof text-[11px] text-slate-400">Data as of ${escapeHtml(dashDataAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
                     ${dashFilter ? `<button type="button" class="dash-chip dash-noprint text-[11px] font-semibold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200" onclick="toggleDashFilter(null)" aria-label="Clear the filter: ${DASH_BUCKETS[dashFilter][0]}">Showing: ${DASH_BUCKETS[dashFilter][0]} ✕</button>` : ''}
-                    <button type="button" class="ctl ml-auto dash-noprint" onclick="printDashboard()"><i class="ph ph-printer" aria-hidden="true"></i>Print</button>
+                    ${publisher ? '<button type="button" class="dash-publish ctl ctl-primary ml-auto dash-noprint" onclick="openPublishModal()"><span aria-hidden="true">📣</span>Publish update</button>' : ''}
+                    <button type="button" class="ctl ${publisher ? '' : 'ml-auto'} dash-noprint" onclick="printDashboard()"><i class="ph ph-printer" aria-hidden="true"></i>Print</button>
                 </div>
                 ${!isYear && yearTheme?.title ? `<p class="dash-objective mt-2 text-[11px] text-slate-500 break-words"><b class="text-slate-600">${year} objective:</b> ${escapeHtml(yearTheme.title)}</p>` : ''}
                 ${themeHtml}
+                ${latestUpdateHtml(roadmap)}
             </section>`;
 
             // W2 status tiles (the filter)
@@ -10973,15 +11032,22 @@
                 ? upcoming.slice(0, 8).map(upRow).join('') + (upcoming.length > 8 ? `<p class="mt-1 text-[11px] text-slate-500">+${upcoming.length - 8} more</p>` : '')
                 : `<p class="text-xs text-slate-500">${dashFilter ? 'Nothing matches the filter in the next 3 months.' : 'Nothing due in the next 3 months.'}</p>`);
 
-            // W7 what changed
+            // W7 what changed (2.21.0: "Since the last update" compares with the published snapshot, U-4)
+            const latest = latestUpdate(roadmap);
+            if (dashWindow === 'update' && !latest) dashWindow = 'last';
+            const snapMode = dashWindow === 'update';
             const since = dashWindowSince();
-            syncDashMoves(roadmap, since);
-            const events = dashEvents(roadmap, all, since);
-            const ICON = { done: ['✓', 'text-emerald-600', 'Completed'], add: ['＋', 'text-slate-500', 'Added'], risk: ['🚩', '', 'At risk'], slip: ['⚠', 'text-amber-600', 'Later'], pull: ['↶', 'text-emerald-600', 'Earlier'] };
-            const evRow = e => `<button type="button" class="dash-row dash-ev" data-kind="${e.kind}" data-id="${escapeHtml(e.item.id)}" onclick="openDashDrawer(this.dataset.id)"><span class="w-5 text-center shrink-0 ${ICON[e.kind][1]}" aria-hidden="true">${ICON[e.kind][0]}</span><span class="sr-only">${ICON[e.kind][2]}:</span><span class="flex-1 min-w-0 truncate"><b class="text-slate-900">${escapeHtml(e.item.name || 'Untitled')}</b> <span class="dash-ev-text text-[11px] text-slate-600">${escapeHtml(e.text)}</span></span><span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(shortDay(new Date(e.at)))}</span></button>`;
-            const winSelect = `<select class="dash-window dash-noprint ml-auto text-[11px] font-semibold border border-slate-200 rounded-lg px-1.5 py-0.5 bg-white" aria-label="What changed: window" onchange="setDashWindow(this.value)">${[['last', 'Since your last visit'], ['7', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days']].map(([v, l]) => `<option value="${v}" ${dashWindow === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-            const w7 = dashSection('dash-w7', 'w7', 'What changed', (events.length ? events.slice(0, 10).map(evRow).join('') : `<p class="text-xs text-slate-500">Nothing changed ${dashWindow === 'last' && dashVisitSince ? 'since your last visit' : 'in this window'}.</p>`)
-                + '<p class="mt-1 text-[10px] text-slate-400">Target-month moves come from the change log (⚠ later, ↶ earlier). Who made a change is never shown.</p>', winSelect);
+            if (!snapMode) syncDashMoves(roadmap, since);
+            const events = snapMode ? dashDiff(latest.items, snapshotItems(roadmap), riskReasonOf(roadmap))
+                : dashEvents(roadmap, all, since).map(e => ({ k: e.kind, id: e.item.id, name: e.item.name, text: e.text, at: e.at }));
+            const winOpts = (latest ? [['update', `Since the last update (${updDay(latest.publishedAt)})`]] : []).concat([['last', 'Since your last visit'], ['7', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days']]);
+            const winSelect = `<select class="dash-window dash-noprint ml-auto text-[11px] font-semibold border border-slate-200 rounded-lg px-1.5 py-0.5 bg-white max-w-[55%]" aria-label="What changed: window" onchange="setDashWindow(this.value)">${winOpts.map(([v, l]) => `<option value="${v}" ${dashWindow === v ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
+            const evBody = snapMode
+                ? `<p class="dash-snap-line text-[11px] text-slate-500 mb-1">Compared with the update of ${escapeHtml(updDay(latest.publishedAt))} · ${events.length} ${events.length === 1 ? 'change' : 'changes'}</p>`
+                    + (events.length ? events.slice(0, 10).map(c => changeRowHtml(c)).join('') + (events.length > 10 ? `<p class="mt-1 text-[11px] text-slate-500">+${events.length - 10} more</p>` : '') : '<p class="text-xs text-slate-500">Nothing changed since that update.</p>')
+                : events.length ? events.slice(0, 10).map(c => changeRowHtml(c, 'dash-ev', shortDay(new Date(c.at)))).join('') : `<p class="text-xs text-slate-500">Nothing changed ${dashWindow === 'last' && dashVisitSince ? 'since your last visit' : 'in this window'}.</p>`;
+            const w7 = dashSection('dash-w7', 'w7', 'What changed', evBody
+                + `<p class="mt-1 text-[10px] text-slate-400">${snapMode ? 'Compared with the published snapshot.' : 'Target-month moves come from the change log (⚠ later, ↶ earlier).'} Who made a change is never shown.</p>`, winSelect);
 
             // W4 year at a glance
             const qCard = n => {
@@ -10997,6 +11063,7 @@
             const scroll = dashboardView?.scrollTop || 0;
             body.innerHTML = strip + w1 + w2 + w3 + w5 + w6 + w7 + w4;
             if (dashboardView) dashboardView.scrollTop = scroll;
+            fitLatestUpdate();
             if (foot) foot.textContent = `MapIt · ${roadmap.title || 'Roadmap'} · ${dashPeriodLabel(key)} · printed ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
             if (dashDrawerId) renderDashDrawer();
         }
@@ -11010,7 +11077,7 @@
             if (b) document.querySelector(`.dash-tile[data-bucket="${b}"]`)?.focus();
             if (dashFilter === 'risk' && window.matchMedia('(max-width: 767px)').matches) document.getElementById('dash-w5')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         };
-        window.setDashWindow = function(v) { dashWindow = ['last', '7', '14', '30'].includes(v) ? v : 'last'; renderDashboard(); };
+        window.setDashWindow = function(v) { dashWindow = ['update', 'last', '7', '14', '30'].includes(v) ? v : 'last'; renderDashboard(); };
         window.openDashModule = function(m) {
             closeDashDrawer(false);
             switchView('roadmap');
@@ -11068,6 +11135,249 @@
         };
         document.addEventListener('keydown', e => {
             if (e.key === 'Escape' && dashDrawerId && !document.getElementById('dash-drawer')?.classList.contains('hidden')) { e.preventDefault(); e.stopPropagation(); closeDashDrawer(); }
+        }, true);
+
+        // =======================================================
+        // STAKEHOLDER DASHBOARD, PHASE 2 (2.21.0, specs/dashboard-published-updates.md, design/dashboard-phase2.md)
+        // Published updates: roadmaps/{id}/updates/{uid} snapshots (Admins + the roadmap's creator publish), the latest one in
+        // the header with New (P-4, dashboardSeenAt), Past updates, "Since the last update" in What changed, email by position + people.
+        // =======================================================
+        var dashUpdates = { rid: '', list: [], unsub: null, limit: 10, more: false }, myPublishPrefs = {}, publishSel = { positions: new Set(), people: [] };
+        var dashNoteMore = false, updOpen = {}, updatesReturn = null, publishing = false;
+        function canPublish(roadmap) {
+            if (!roadmap || roadmap.deletedAt || previewRoadmap || roadmap.isPreview || !canEdit()) return false;
+            return !useCloudPersistence || isAdmin() || (roadmap.createdBy?.email || '').toLowerCase() === myEmail();
+        }
+        function stopDashUpdates() { dashUpdates.unsub?.(); dashUpdates = { rid: '', list: [], unsub: null, limit: 10, more: false }; }
+        // Newest first; one more than shown tells whether "Show older" is needed
+        function syncDashUpdates(roadmap, limitN = dashUpdates.limit) {
+            if (!roadmap) { stopDashUpdates(); return; }
+            if (!useCloudPersistence) { dashUpdates = { rid: roadmap.id, list: (roadmap.demoUpdates || []).slice(0, limitN), unsub: null, limit: limitN, more: (roadmap.demoUpdates || []).length > limitN }; return; }
+            if (dashUpdates.rid === roadmap.id && dashUpdates.limit === limitN && dashUpdates.unsub) return;
+            const keep = dashUpdates.rid === roadmap.id ? dashUpdates.list : [];
+            dashUpdates.unsub?.();
+            dashUpdates = { rid: roadmap.id, list: keep, unsub: null, limit: limitN, more: false };
+            dashUpdates.unsub = onSnapshot(query(wsCollection('roadmaps', roadmap.id, 'updates'), orderBy('publishedAt', 'desc'), limit(limitN + 1)), snap => {
+                const docs = snap.docs.map(d => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id }));
+                dashUpdates.list = docs.slice(0, limitN);
+                dashUpdates.more = docs.length > limitN;
+                if (currentView === 'dashboard') renderDashboard();
+                if (updatesPanelOpen()) renderUpdatesPanel();
+            }, err => console.warn('Published updates unavailable:', err));
+        }
+        const latestUpdate = roadmap => (roadmap && dashUpdates.rid === roadmap.id ? dashUpdates.list[0] : null) || null;
+        const isNewUpdate = u => !!u && (u.publishedBy?.email || '') !== myEmail() && toMillis(u.publishedAt) > (dashVisitSince || 0);
+        const updDay = (v, year = false) => { const d = toDate(v); return d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) }) : 'now'; };
+        // The snapshot: one compact entry per deliverable (hidden modules left out, as on the Dashboard)
+        function snapshotItems(roadmap) {
+            return dashItems(roadmap).slice(0, 1000).map(i => ({ id: i.id, name: clip(i.name || '', 200), module: clip(i.module || '', 60), date: i.date || '', bucket: dashBucket(i) }));
+        }
+        function snapshotCounts(items) {
+            const c = { done: 0, prog: 0, risk: 0, plan: 0, unscheduled: 0 };
+            items.forEach(i => { if (!i.date) c.unscheduled++; else c[i.bucket]++; });
+            return c;
+        }
+        const countsLine = c => `${c?.done || 0} done · ${c?.prog || 0} in progress · ${c?.risk || 0} at risk · ${c?.plan || 0} planned${c?.unscheduled ? ` · ${c.unscheduled} not scheduled` : ''}`;
+        // Compare two snapshots by id (U-4): completed, added, removed, moved, newly at risk, back on track
+        function dashDiff(before, after, reasonOf = () => '') {
+            const out = [], b = new Map((before || []).map(x => [x.id, x])), a = new Map(after.map(x => [x.id, x]));
+            const mon = ym => ym ? formatMonthYear(ym) : 'no target month';
+            after.forEach(x => {
+                const p = b.get(x.id);
+                if (!p) { out.push({ k: 'add', id: x.id, name: x.name, text: x.date ? `Added for ${formatMonthYear(x.date)}` : 'Added' }); return; }
+                if (p.bucket !== 'done' && x.bucket === 'done') out.push({ k: 'done', id: x.id, name: x.name, text: 'Completed' });
+                if ((p.date || '') !== (x.date || '')) out.push({ k: !x.date || (p.date && x.date > p.date) ? 'slip' : 'pull', id: x.id, name: x.name, text: `Target month: ${mon(p.date)} → ${mon(x.date)}` });
+                if (p.bucket !== 'risk' && x.bucket === 'risk') { const r = reasonOf(x.id); out.push({ k: 'risk', id: x.id, name: x.name, text: `Became at risk${r ? ': ' + r : ''}` }); }
+                if (p.bucket === 'risk' && (x.bucket === 'prog' || x.bucket === 'plan')) out.push({ k: 'ok', id: x.id, name: x.name, text: 'No longer at risk' });
+            });
+            (before || []).forEach(p => { if (!a.has(p.id)) out.push({ k: 'gone', id: p.id, name: p.name, text: 'Removed' }); });
+            const order = { slip: 0, risk: 1, gone: 2, pull: 3, done: 4, ok: 5, add: 6 };
+            return out.sort((x, y) => order[x.k] - order[y.k]);
+        }
+        function diffSummary(changes) {
+            const n = k => changes.filter(c => c.k === k).length;
+            return [[n('done'), '', 'completed'], [n('add'), '', 'added'], [n('gone'), '', 'removed'], [n('slip'), '⚠ ', 'later', 'text-amber-700'], [n('pull'), '↶ ', 'earlier', 'text-emerald-700'], [n('risk'), '🚩 ', 'newly at risk'], [n('ok'), '✔ ', 'back on track', 'text-emerald-700']]
+                .filter(([c]) => c).map(([c, icon, l, cls]) => `<span${cls ? ` class="${cls}"` : ''}>${icon}${c} ${l}</span>`).join(' · ') || 'no changes';
+        }
+        var CHANGE_ICON = { done: ['✓', 'text-emerald-600', 'Completed'], add: ['＋', 'text-slate-500', 'Added'], risk: ['🚩', '', 'At risk'], slip: ['⚠', 'text-amber-600', 'Later'], pull: ['↶', 'text-emerald-600', 'Earlier'], gone: ['−', 'text-slate-500', 'Removed'], ok: ['✔', 'text-emerald-600', 'Back on track'] };
+        function changeRowHtml(c, cls = 'dash-ev', withDate = '') {
+            const live = c.k !== 'gone' && getActiveRoadmap()?.items?.some(i => i.id === c.id);
+            const inner = `<span class="w-5 text-center shrink-0 ${CHANGE_ICON[c.k][1]}" aria-hidden="true">${CHANGE_ICON[c.k][0]}</span><span class="sr-only">${CHANGE_ICON[c.k][2]}:</span><span class="flex-1 min-w-0 truncate"><b class="${c.k === 'gone' ? 'line-through text-slate-500' : 'text-slate-900'}">${escapeHtml(c.name || 'Untitled')}</b> <span class="dash-ev-text text-[11px] text-slate-600">${escapeHtml(c.text)}</span></span>${withDate ? `<span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(withDate)}</span>` : ''}`;
+            return live ? `<button type="button" class="dash-row ${cls}" data-kind="${c.k}" data-id="${escapeHtml(c.id)}" onclick="openDashDrawer(this.dataset.id)">${inner}</button>`
+                : `<div class="dash-row ${cls}" data-kind="${c.k}" data-id="${escapeHtml(c.id || '')}">${inner}</div>`;
+        }
+        const riskReasonOf = roadmap => id => { const i = roadmap?.items?.find(x => x.id === id); return i ? riskState(i).reason : ''; };
+
+        // ---- H-1: the latest-update block in W1 ----
+        function latestUpdateHtml(roadmap) {
+            const u = latestUpdate(roadmap);
+            if (!u) return canPublish(roadmap) ? `<p class="dash-update-none dash-noprint mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">No updates published yet · <button type="button" class="font-semibold text-brand-700 hover:underline" onclick="openPublishModal()">Publish the first one</button></p>` : '';
+            const n = dashUpdates.list.length;
+            return `<div class="dash-update mt-3 pt-3 border-t border-slate-100"><div class="rounded-xl bg-brand-50/70 border border-brand-100 p-3" role="region" aria-label="Latest update">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"><span aria-hidden="true">📣</span><b class="text-slate-900">Update · ${escapeHtml(updDay(u.publishedAt))}</b> <span class="dash-upd-by text-slate-500">· ${escapeHtml(liveName(u.publishedBy) || '')}</span>${isNewUpdate(u) ? '<span class="dash-new inline-flex items-center h-4 px-1.5 rounded-full bg-brand-600 text-white text-[10px] font-extrabold">New</span>' : ''}
+                    <button type="button" class="dash-past dash-noprint ml-auto text-[11px] font-semibold text-brand-700 hover:underline" onclick="openUpdatesPanel()">Past updates (${n}${dashUpdates.more ? '+' : ''})</button></div>
+                ${u.note ? `<p class="dash-upd-note mt-1.5 text-[13px] text-slate-700 leading-relaxed whitespace-pre-line break-words ${dashNoteMore ? '' : 'line-clamp-3'}">${escapeHtml(u.note)}</p><button type="button" class="dash-upd-more dash-noprint hidden text-[11px] font-semibold text-brand-700 hover:underline" onclick="dashNoteMore = !dashNoteMore; renderDashboard()">${dashNoteMore ? 'Less' : 'More'}</button>`
+                    : `<p class="mt-1 text-[11px] text-slate-500">${escapeHtml(countsLine(u.counts))}</p>`}
+            </div></div>`;
+        }
+        function fitLatestUpdate() {
+            const p = document.querySelector('#dashboard-body .dash-upd-note');
+            if (p && (dashNoteMore || p.scrollHeight > p.clientHeight + 1)) document.querySelector('#dashboard-body .dash-upd-more')?.classList.remove('hidden');
+        }
+
+        // ---- P-1: Publish window ----
+        function publishRecipients() {
+            const me = myEmail(), out = new Set();
+            peopleDir.forEach(d => { if (d.positionId && publishSel.positions.has(d.positionId) && !d.noAccess && d.email !== me) out.add(d.email); });
+            publishSel.people.forEach(e => { const d = peopleDir.get(e); if (e !== me && !d?.noAccess) out.add(e); });
+            return [...out];
+        }
+        window.openPublishModal = function() {
+            const roadmap = getActiveRoadmap();
+            if (!canPublish(roadmap)) return;
+            const saved = myPublishPrefs?.[roadmap.id];
+            publishSel = { positions: new Set((saved?.positions || []).filter(id => positionsList.some(p => p.id === id))), people: (saved?.people || []).filter(e => peopleDir.has(e) && !peopleDir.get(e).noAccess && e !== myEmail()) };
+            document.getElementById('publish-modal-title').textContent = `Publish update · ${roadmap.title || 'Roadmap'}`;
+            const note = document.getElementById('publish-note');
+            note.value = '';
+            document.getElementById('publish-remember').checked = !!saved;
+            document.getElementById('publish-people-q').value = '';
+            document.getElementById('publish-error').classList.add('hidden');
+            publishNoteCount();
+            renderPublishPreview(false);
+            renderPublishRecipients();
+            renderPublishPeopleResults();
+            document.getElementById('publish-modal').classList.remove('hidden');
+            setTimeout(() => note.focus(), 0);
+        };
+        window.closePublishModal = function() { document.getElementById('publish-modal')?.classList.add('hidden'); };
+        window.publishNoteCount = function() { document.getElementById('publish-note-count').textContent = `${document.getElementById('publish-note').value.length}/500`; };
+        window.renderPublishPreview = function(showList) {
+            const roadmap = getActiveRoadmap(), box = document.getElementById('publish-preview');
+            if (!roadmap || !box) return;
+            const items = snapshotItems(roadmap), prev = latestUpdate(roadmap);
+            const changes = prev ? dashDiff(prev.items, items, riskReasonOf(roadmap)) : [];
+            box.innerHTML = `<p><b>This update:</b> ${escapeHtml(countsLine(snapshotCounts(items)))}</p>
+                ${prev ? `<p class="publish-since"><b>Since the last update (${escapeHtml(updDay(prev.publishedAt))}):</b> ${diffSummary(changes)}</p>${changes.length ? `<button type="button" class="text-[11px] font-semibold text-brand-700 hover:underline" onclick="renderPublishPreview(${!showList})">${showList ? 'Hide the changes ▾' : 'Show the changes ▸'}</button>${showList ? `<div class="mt-1 border-t border-slate-200 pt-1">${changes.slice(0, 50).map(c => changeRowHtml(c, 'publish-change')).join('')}</div>` : ''}` : ''}`
+                    : '<p class="text-slate-500">This is the first update for this roadmap.</p>'}`;
+        };
+        function renderPublishRecipients() {
+            const me = myEmail();
+            const holders = id => [...peopleDir.values()].filter(d => d.positionId === id && !d.noAccess && d.email !== me).length;
+            const pos = positionsList.slice().sort((a, b) => (b.executive === true) - (a.executive === true));
+            document.getElementById('publish-positions').innerHTML = pos.length ? pos.map(p => { const on = publishSel.positions.has(p.id); return `<label class="publish-pos inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer ${on ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-slate-200 bg-white text-slate-700'}"><input type="checkbox" class="accent-brand-600" data-pos="${escapeHtml(p.id)}" ${on ? 'checked' : ''} onchange="togglePublishPos(this.dataset.pos, this.checked)">${escapeHtml(p.label)}${p.executive ? ' ' + execPillHtml() : ''} <span class="text-slate-400 font-normal">(${holders(p.id)})</span></label>`; }).join('')
+                : '<p class="text-[11px] text-slate-500">No positions yet. Admins set them in Workspace → Positions….</p>';
+            document.getElementById('publish-people').innerHTML = publishSel.people.map(e => `<span class="publish-person inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full border border-brand-500 bg-brand-50 text-brand-800 text-[11px] font-semibold">${escapeHtml(personOf({ email: e })?.name || e)}<button type="button" data-email="${escapeHtml(e)}" onclick="removePublishPerson(this.dataset.email)" aria-label="Remove ${escapeHtml(personOf({ email: e })?.name || e)}" class="w-4 h-4 inline-flex items-center justify-center rounded-full hover:bg-brand-100"><i class="ph-bold ph-x text-[9px]" aria-hidden="true"></i></button></span>`).join('');
+            const n = publishRecipients().length;
+            document.getElementById('publish-total').innerHTML = n ? `Email <b>${n}</b> ${n === 1 ? 'person' : 'people'} · people with email notifications off still get the bell` : 'Nobody will be emailed. The update is still saved and shown on the Dashboard.';
+            document.getElementById('publish-go').textContent = n ? `Publish and email ${n}` : 'Publish';
+        }
+        window.togglePublishPos = function(id, on) { if (on) publishSel.positions.add(id); else publishSel.positions.delete(id); renderPublishRecipients(); };
+        window.removePublishPerson = function(e) { publishSel.people = publishSel.people.filter(x => x !== e); renderPublishRecipients(); renderPublishPeopleResults(); };
+        window.addPublishPerson = function(e) {
+            if (e && !publishSel.people.includes(e) && publishSel.people.length < 200) publishSel.people.push(e);
+            const q = document.getElementById('publish-people-q');
+            q.value = '';
+            renderPublishRecipients(); renderPublishPeopleResults();
+            q.focus();
+        };
+        window.renderPublishPeopleResults = function() {
+            const box = document.getElementById('publish-people-results'), q = (document.getElementById('publish-people-q')?.value || '').trim().toLowerCase();
+            if (!box) return;
+            if (!q) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+            const me = myEmail();
+            const hits = [...peopleDir.values()].filter(d => !d.noAccess && d.email !== me && !publishSel.people.includes(d.email)
+                && [d.name, d.fullName, d.email, positionLabel(d.positionId)].some(s => String(s || '').toLowerCase().includes(q))).slice(0, 6);
+            box.classList.remove('hidden');
+            box.innerHTML = hits.length ? hits.map(d => `<button type="button" class="publish-hit w-full text-left flex items-center gap-2 px-2.5 py-1.5 text-xs hover:bg-slate-50" data-email="${escapeHtml(d.email)}" onclick="addPublishPerson(this.dataset.email)">${avatarHtml({ email: d.email, name: d.name }, '', 'sm')}<span class="min-w-0 flex-1"><b class="block truncate text-slate-800">${escapeHtml(d.name)}</b><span class="block truncate text-[10px] text-slate-500">${escapeHtml([positionLabel(d.positionId), d.email].filter(Boolean).join(' · '))}</span></span></button>`).join('')
+                : '<p class="px-2.5 py-2 text-[11px] text-slate-500">No one matches.</p>';
+        };
+        window.publishUpdate = async function() {
+            const roadmap = getActiveRoadmap();
+            if (!canPublish(roadmap) || publishing) return;
+            const err = document.getElementById('publish-error');
+            const note = document.getElementById('publish-note').value.trim().slice(0, 500);
+            const to = publishRecipients();
+            if (to.length > 300) { err.textContent = 'At most 300 people per update. Pick fewer positions or people.'; err.classList.remove('hidden'); return; }
+            const items = snapshotItems(roadmap), counts = snapshotCounts(items), prev = latestUpdate(roadmap);
+            const changes = prev ? dashDiff(prev.items, items, riskReasonOf(roadmap)).slice(0, 100).map(c => ({ k: c.k, id: c.id, name: clip(c.name || '', 200), text: clip(c.text, 200) })) : [];
+            const sel = { positions: [...publishSel.positions].slice(0, 50), people: publishSel.people.slice(0, 200) };
+            const remember = document.getElementById('publish-remember').checked;
+            const prefs = { ...(myPublishPrefs || {}) };
+            if (remember) prefs[roadmap.id] = sel; else delete prefs[roadmap.id];
+            const prefsChanged = JSON.stringify(prefs) !== JSON.stringify(myPublishPrefs || {}) && Object.keys(prefs).length <= 50;
+            const id = newId('u');
+            const doc = { publishedBy: actor(), note, themes: roadmap.themes || {}, counts, items, changes, recipients: { ...sel, count: to.length } };
+            const entry = auditEntry(roadmap, 'roadmap.update_published', { type: 'roadmap', id: roadmap.id, label: roadmap.title }, [{ f: 'note', to: clip(note || '(no note)', 200) }, { f: 'emailed', to: String(to.length) }]);
+            const text = clip(note || countsLine(counts), 200);
+            const done = () => { closePublishModal(); dashNoteMore = false; showSaveStatus('info', to.length ? `Update published · emailed ${to.length}` : 'Update published'); };
+            if (!useCloudPersistence) {
+                (roadmap.demoUpdates ||= []).unshift({ id, ...doc, publishedAt: new Date().toISOString() });
+                logDemo(entry); myPublishPrefs = prefs; syncDashUpdates(roadmap); renderDashboard(); done(); return;
+            }
+            const aid = newId('a'), btn = document.getElementById('publish-go');
+            publishing = true; btn.disabled = true;
+            const ok = await commitBatch(batch => {
+                batch.set(wsRef('roadmaps', roadmap.id, 'updates', id), { ...doc, publishedAt: serverTimestamp(), lastAuditId: aid });
+                batch.set(auditRef(aid), entry);
+                to.forEach(email => notify(batch, email, 'update', { type: 'roadmap', id: roadmap.id, label: clip(roadmap.title || '', 200), roadmapId: roadmap.id, updateId: id }, text));
+                if (prefsChanged) batch.update(wsRef('members', myEmail()), { publishPrefs: prefs });
+            }, 'publish the update');
+            publishing = false; btn.disabled = false;
+            if (ok) done();
+        };
+
+        // ---- L-1: Past updates ----
+        function updatesPanelOpen() { return !document.getElementById('updates-panel')?.classList.contains('hidden'); }
+        window.openUpdatesPanel = function() {
+            updatesReturn = document.activeElement;
+            updOpen = { 0: true };
+            document.getElementById('updates-panel')?.classList.remove('hidden');
+            document.getElementById('updates-panel-box')?.classList.remove('hidden');   // open [role=dialog]:not(.hidden) checks (the "/" shortcut)
+            renderUpdatesPanel();
+            setTimeout(() => document.getElementById('updates-close')?.focus(), 0);
+        };
+        window.closeUpdatesPanel = function(restore = true) {
+            if (!updatesPanelOpen()) return;
+            document.getElementById('updates-panel')?.classList.add('hidden');
+            document.getElementById('updates-panel-box')?.classList.add('hidden');
+            if (restore && updatesReturn?.isConnected) updatesReturn.focus();
+            updatesReturn = null;
+        };
+        function renderUpdatesPanel() {
+            const box = document.getElementById('updates-list'), roadmap = getActiveRoadmap();
+            if (!box) return;
+            document.getElementById('updates-title').textContent = `Updates · ${roadmap?.title || ''}`;
+            const list = dashUpdates.list;
+            box.innerHTML = list.length ? list.map((u, i) => {
+                const first = i === list.length - 1 && !dashUpdates.more, ch = u.changes || [];
+                return `<article class="upd-card rounded-xl border border-slate-200 p-3" data-update="${escapeHtml(u.id)}">
+                    <p class="text-xs"><b class="text-slate-900">${escapeHtml(updDay(u.publishedAt, true))}</b> <span class="text-slate-500">· ${escapeHtml(liveName(u.publishedBy) || '')}</span> ${isNewUpdate(u) ? '<span class="inline-flex items-center h-4 px-1.5 rounded-full bg-brand-600 text-white text-[10px] font-extrabold">New</span>' : ''}</p>
+                    ${u.note ? `<p class="mt-1 text-xs text-slate-700 leading-relaxed whitespace-pre-line break-words">${escapeHtml(u.note)}</p>` : '<p class="mt-1 text-xs italic text-slate-400">No note.</p>'}
+                    <p class="mt-1 text-[11px] text-slate-500">${escapeHtml(countsLine(u.counts))}</p>
+                    ${first ? '<p class="mt-1 text-[11px] text-slate-400">First update: nothing to compare with</p>'
+                        : ch.length ? `<button type="button" class="upd-toggle mt-1 text-[11px] font-semibold text-brand-700 hover:underline" aria-expanded="${!!updOpen[i]}" onclick="updOpen[${i}] = !updOpen[${i}]; renderUpdatesPanel()">Changes since the previous update (${ch.length}) ${updOpen[i] ? '▾' : '▸'}</button>${updOpen[i] ? `<div class="mt-1 border-t border-slate-100 pt-1">${ch.map(c => changeRowHtml(c, 'upd-change')).join('')}</div>` : ''}`
+                        : '<p class="mt-1 text-[11px] text-slate-400">No changes since the previous update</p>'}
+                    ${isAdmin() ? `<div class="mt-2 flex justify-end"><button type="button" class="upd-delete text-[11px] font-semibold text-rose-600 hover:underline" data-id="${escapeHtml(u.id)}" onclick="deleteUpdate(this.dataset.id)"><i class="ph ph-trash" aria-hidden="true"></i> Delete</button></div>` : ''}
+                </article>`;
+            }).join('') + (dashUpdates.more ? `<button type="button" class="ctl w-full justify-center" onclick="syncDashUpdates(getActiveRoadmap(), dashUpdates.limit + 10)">Show older</button>` : '')
+                : '<p class="text-xs text-slate-500">No updates published yet.</p>';
+        }
+        window.syncDashUpdates = syncDashUpdates;
+        window.renderUpdatesPanel = renderUpdatesPanel;
+        window.deleteUpdate = async function(id) {
+            const roadmap = getActiveRoadmap(), u = dashUpdates.list.find(x => x.id === id);
+            if (!isAdmin() && useCloudPersistence || !roadmap || !u) return;
+            const ok = await confirmAction({ title: 'Delete update', messageHtml: `Delete the update of <strong class="text-slate-900">${escapeHtml(updDay(u.publishedAt, true))}</strong>? People who were emailed keep the email.`, confirmLabel: 'Delete update' });
+            if (!ok) return;
+            const entry = auditEntry(roadmap, 'roadmap.update_deleted', { type: 'roadmap', id: roadmap.id, label: roadmap.title }, [{ f: 'note', to: clip(u.note || '(no note)', 200) }, { f: 'published', to: updDay(u.publishedAt, true) }]);
+            if (!useCloudPersistence) { roadmap.demoUpdates = (roadmap.demoUpdates || []).filter(x => x.id !== id); logDemo(entry); syncDashUpdates(roadmap); renderDashboard(); renderUpdatesPanel(); return; }
+            if (await commitBatch(batch => { batch.delete(wsRef('roadmaps', roadmap.id, 'updates', id)); batch.set(auditRef('del-update-' + id), entry); }, 'delete the update')) showSaveStatus('info', 'Update deleted');
+        };
+        document.addEventListener('keydown', e => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;   // the drawer (on top) closes first
+            if (!document.getElementById('publish-modal')?.classList.contains('hidden')) { e.preventDefault(); e.stopPropagation(); closePublishModal(); return; }
+            if (updatesPanelOpen() && !dashDrawerId) { e.preventDefault(); e.stopPropagation(); closeUpdatesPanel(); }
         }, true);
 
         // ---- Themes (T-1, T-2): roadmaps/{id}.themes = { "2026": {title, note}, "2026-Q4": {title, note} } ----
