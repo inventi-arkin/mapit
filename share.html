@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <!-- 2.22.0 MapIt share page (specs/dashboard-share-links.md, design/dashboard-phase3.md S-5, S-6).
+         For people without an account: no Firebase, no sign-in. The token after #t= goes only to the MapIt relay,
+         which returns the roadmap's latest published update (sanitised). -->
+    <meta name="mapit-version" content="2.22.0" data-released="2026-11-30">
+    <title>MapIt · Shared roadmap update</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] }, colors: { brand: { 50: '#f0f7ff', 100: '#e0effe', 200: '#bae0fd', 300: '#7cc8fb', 400: '#36aaf5', 500: '#0c8ee9', 600: '#0270c7', 700: '#0359a1', 800: '#074b85', 900: '#0c3f6e' } } } } };
+    </script>
+    <style>
+        .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1rem; min-width: 0; }
+        .card h2 { font-size: .8rem; font-weight: 800; color: #0f172a; margin-bottom: .5rem; display: flex; align-items: center; gap: .375rem; }
+        .row { display: flex; align-items: center; gap: .5rem; padding: .3rem .25rem; font-size: .75rem; min-width: 0; }
+        .ctl { height: 2rem; padding: 0 .75rem; border-radius: .75rem; font-size: .75rem; font-weight: 600; border: 1px solid #e2e8f0; background: #fff; color: #334155; display: inline-flex; align-items: center; gap: .375rem; }
+        .ctl-primary { background: #0270c7; border-color: #0270c7; color: #fff; }
+        .skel { background: linear-gradient(90deg, #f1f5f9, #e2e8f0, #f1f5f9); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: .5rem; }
+        @keyframes sk { to { background-position: -200% 0; } }
+        @media print { @page { size: A4 landscape; margin: 10mm; } .noprint { display: none !important; } body { background: #fff !important; } .card { break-inside: avoid; padding: .6rem .75rem; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans text-slate-800 min-h-screen">
+    <div class="max-w-[1100px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-3">
+        <header class="flex items-center gap-2"><img src="icons/logo.svg" alt="" width="28" height="28" class="rounded-lg"><span class="text-sm font-black text-slate-900">MapIt</span>
+            <button type="button" id="print-btn" class="hidden ctl ml-auto noprint" onclick="window.print()">🖨 Print</button></header>
+        <main id="app" aria-live="polite"></main>
+    </div>
+<script>
+// The same Apps Script relay MapIt uses for email (firebase/email-relay.gs, action shareSummary)
+const RELAY_URL = 'https://script.google.com/macros/s/AKfycbxJJwLOoFEgLn1PZ5LdJTvhh0c4sp9LVqS-eK8WL9iTNfZHMIzyfCgCz-bT9zToldN3/exec';
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const month = ym => /^\d{4}-\d{2}$/.test(ym || '') ? `${MONTHS[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}` : 'No target month';
+const day = (v, year = true) => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) }); };
+const BUCKET = { done: ['Done', 'bg-emerald-500'], prog: ['In progress', 'bg-brand-500'], risk: ['At risk', 'bg-rose-500'], plan: ['Planned', 'bg-amber-500'] };
+const ICON = { done: ['✓', 'text-emerald-600', 'Completed'], add: ['＋', 'text-slate-500', 'Added'], gone: ['−', 'text-slate-500', 'Removed'], slip: ['⚠', 'text-amber-600', 'Later'], pull: ['↶', 'text-emerald-600', 'Earlier'], risk: ['🚩', '', 'At risk'], ok: ['✔', 'text-emerald-600', 'Back on track'] };
+let token = '';
+
+function readToken() { const m = location.hash.match(/(?:^#|&)t=([A-Za-z0-9]{32})(?:&|$)/); return m ? m[1] : ''; }
+async function ask(passcode) {
+    const body = JSON.stringify({ action: 'shareSummary', token, ...(passcode ? { passcode } : {}) });
+    const res = await (window.__shareFetch || fetch)(RELAY_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body, referrerPolicy: 'no-referrer' });
+    return res.json();
+}
+function card(icon, title, sub = 'Ask the person who sent you the link for a new one.') {
+    document.getElementById('print-btn').classList.add('hidden');
+    app.innerHTML = `<div class="card max-w-[380px] mx-auto mt-10 text-center"><p class="text-3xl" aria-hidden="true">${icon}</p><h1 class="mt-2 font-black text-slate-900">${esc(title)}</h1>${sub ? `<p class="mt-1 text-xs text-slate-500">${esc(sub)}</p>` : ''}<p class="mt-5 text-[10px] text-slate-400">Shared from MapIt</p></div>`;
+}
+function skeleton() {
+    app.innerHTML = `<div class="space-y-3" aria-label="Loading"><div class="card space-y-2"><div class="skel h-6 w-60"></div><div class="skel h-3 w-40"></div><div class="skel h-12 w-full"></div></div><div class="grid grid-cols-2 sm:grid-cols-5 gap-2">${'<div class="skel h-20"></div>'.repeat(5)}</div></div>`;
+}
+function passcodeCard(message, triesLeft) {
+    document.getElementById('print-btn').classList.add('hidden');
+    app.innerHTML = `<form id="pass-form" class="card max-w-[380px] mx-auto mt-10 text-center"><p class="text-3xl" aria-hidden="true">🔒</p><h1 class="mt-2 font-black text-slate-900">This link is protected</h1><p class="text-xs text-slate-500">Enter the passcode you were given.</p>
+        <label class="block text-left mt-4"><span class="text-[11px] font-bold text-slate-600">Passcode</span><input id="pass" type="password" autocomplete="off" required aria-describedby="pass-msg" class="mt-1 w-full px-3 py-2 border ${message ? 'border-rose-300' : 'border-slate-200'} rounded-lg text-sm outline-none focus:border-brand-500"></label>
+        <p id="pass-msg" class="mt-1 min-h-[1rem] text-left text-[11px] font-semibold text-rose-600" role="alert">${message ? esc(message) + (triesLeft ? ` (${triesLeft} ${triesLeft === 1 ? 'try' : 'tries'} left)` : '') : ''}</p>
+        <button type="submit" class="ctl ctl-primary w-full justify-center mt-2">Open</button><p class="mt-4 text-[10px] text-slate-400">Shared from MapIt</p></form>`;
+    const f = document.getElementById('pass-form');
+    f.addEventListener('submit', e => { e.preventDefault(); load(document.getElementById('pass').value.trim()); });
+    setTimeout(() => document.getElementById('pass')?.focus(), 0);
+}
+async function load(passcode = '') {
+    token = readToken();
+    if (!token) { card('🔗', 'This link isn\'t valid.'); return; }
+    if (!passcode) { try { passcode = sessionStorage.getItem('mapit-share-' + token) || ''; } catch (e) { /* private mode */ } }
+    skeleton();
+    let r;
+    try { r = await ask(passcode); } catch (e) { card('⚠️', 'MapIt can\'t be reached right now.', 'Check your connection and reload the page.'); return; }
+    if (!r || !r.ok) {
+        const err = r?.error;
+        if (err === 'passcode') { passcodeCard('', 0); return; }
+        if (err === 'wrong') { try { sessionStorage.removeItem('mapit-share-' + token); } catch (e) { /* ignore */ } passcodeCard('That passcode isn\'t right', r.triesLeft); return; }
+        if (err === 'locked') { card('🔒', 'Too many tries. Try again in 15 minutes.', ''); return; }
+        if (err === 'expired') { card('⏱', 'This link has expired.'); return; }
+        if (err === 'revoked') { card('⛔', 'This link was turned off.'); return; }
+        if (err === 'gone') { card('🗂', 'This roadmap is no longer available.'); return; }
+        card('🔗', 'This link isn\'t valid.'); return;
+    }
+    if (passcode) { try { sessionStorage.setItem('mapit-share-' + token, passcode); } catch (e) { /* ignore */ } }
+    render(r);
+}
+function render(r) {
+    document.title = `${r.title} · MapIt update`;
+    if (r.none) { card('📣', `No update has been published for ${r.title} yet.`, 'Check back later.'); return; }
+    document.getElementById('print-btn').classList.remove('hidden');
+    const u = r.update, c = u.counts || {};
+    const scheduled = (c.done || 0) + (c.prog || 0) + (c.risk || 0) + (c.plan || 0);
+    const tile = (b, n) => `<div class="share-tile rounded-xl border ${b === 'risk' ? 'border-rose-300 bg-rose-50/60' : 'border-slate-200 bg-white'} p-3" data-bucket="${b}"><span class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">${b === 'risk' ? '<span aria-hidden="true">🚩</span>' : b === 'none' ? '' : `<span class="w-2 h-2 rounded-full ${BUCKET[b][1]}" aria-hidden="true"></span>`}${b === 'none' ? 'Not scheduled' : BUCKET[b][0]}</span><span class="share-count block text-[26px] font-black text-slate-900 leading-tight tabular-nums">${n}</span><span class="text-[11px] text-slate-500">${b === 'none' ? 'no target month' : `${scheduled ? Math.round(n / scheduled * 100) : 0}% of scheduled`}</span></div>`;
+    const mods = (r.modules || []).map(m => `<div class="row share-mod"><span class="w-36 max-sm:w-24 shrink-0 truncate font-semibold text-slate-700">${esc(m.name)}</span><span class="flex-1 min-w-[3rem] h-1.5 bg-slate-100 rounded-full overflow-hidden" aria-hidden="true"><span class="block h-full rounded-full ${m.done === m.n ? 'bg-emerald-500' : 'bg-brand-600'}" style="width:${m.n ? Math.round(m.done / m.n * 100) : 0}%"></span></span><span class="w-[4.5rem] shrink-0 text-[11px] text-slate-500 whitespace-nowrap">${m.done} of ${m.n} done</span>${m.risk ? `<span class="w-9 shrink-0 inline-flex items-center justify-center h-4 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold"><span aria-hidden="true">🚩</span>${m.risk}<span class="sr-only"> at risk</span></span>` : '<span class="w-9 shrink-0"></span>'}</div>`).join('');
+    const risks = (r.atRisk || []).map(i => `<div class="row share-risk"><b class="flex-1 min-w-0 truncate text-slate-900">${esc(i.name)}</b> <span class="shrink-0 text-[11px] text-slate-500">${esc([i.module, month(i.date)].filter(Boolean).join(' · '))}</span></div>`).join('');
+    const coming = (r.comingUp || []).map(i => `<div class="row share-up"><span class="w-2 h-2 rounded-full shrink-0 ${BUCKET[i.bucket][1]}" aria-hidden="true"></span><b class="flex-1 min-w-0 truncate text-slate-900">${esc(i.name)}</b><span class="max-sm:hidden w-28 shrink-0 truncate text-[11px] text-slate-500">${esc(i.module)}</span><span class="shrink-0 text-[11px] text-slate-500">${BUCKET[i.bucket][0]}</span><span class="w-16 shrink-0 text-right text-[11px] text-slate-600">${esc(month(i.date))}</span></div>`).join('');
+    const changes = (r.changes || []).map(x => `<div class="row share-change" data-kind="${x.k}"><span class="w-5 text-center shrink-0 ${ICON[x.k][1]}" aria-hidden="true">${ICON[x.k][0]}</span><span class="sr-only">${ICON[x.k][2]}:</span><span class="flex-1 min-w-0 truncate"><b class="${x.k === 'gone' ? 'line-through text-slate-500' : 'text-slate-900'}">${esc(x.name)}</b> <span class="text-[11px] text-slate-600">${esc(x.text)}</span></span></div>`).join('');
+    app.innerHTML = `<div class="space-y-3">
+        <section class="card" aria-labelledby="h-title"><h1 id="h-title" class="text-xl font-black text-slate-900 break-words">${esc(r.title)}</h1>
+            <p class="share-meta mt-1 text-xs text-slate-600"><span aria-hidden="true">📣 </span><b>Update of ${esc(day(u.publishedAt))}</b>${u.by ? ` · ${esc(u.by)}` : ''}</p>
+            ${u.objective ? `<p class="mt-2 text-[11px] text-slate-500 break-words"><b class="text-slate-600">${esc(u.objectiveYear)} objective:</b> ${esc(u.objective)}</p>` : ''}
+            ${u.theme ? `<p class="share-theme mt-1 text-base font-black text-slate-900 break-words"><span aria-hidden="true">🎯 </span>${esc(u.theme)}</p>${u.themeNote ? `<p class="text-xs text-slate-500 break-words">${esc(u.themeNote)}</p>` : ''}` : ''}
+            ${u.note ? `<p class="share-note mt-3 text-[13px] text-slate-700 leading-relaxed whitespace-pre-line break-words">${esc(u.note)}</p>` : ''}</section>
+        <section aria-labelledby="h-status"><h2 id="h-status" class="sr-only">Status</h2><div class="grid grid-cols-2 sm:grid-cols-5 gap-2">${tile('done', c.done || 0)}${tile('prog', c.prog || 0)}${tile('risk', c.risk || 0)}${tile('plan', c.plan || 0)}<div class="col-span-2 sm:col-span-1">${tile('none', c.unscheduled || 0)}</div></div></section>
+        <div class="grid md:grid-cols-2 gap-3">
+            <section class="card" aria-labelledby="h-mod"><h2 id="h-mod">By module</h2>${mods || '<p class="text-xs text-slate-500">No deliverables.</p>'}</section>
+            <section class="card ${risks ? '!border-rose-300 !bg-rose-50/40' : ''}" aria-labelledby="h-risk"><h2 id="h-risk"><span aria-hidden="true">🚩</span>At risk</h2>${risks || '<p class="text-xs font-semibold text-emerald-700">✓ Nothing at risk</p>'}</section>
+            <section class="card" aria-labelledby="h-up"><h2 id="h-up">Coming up</h2>${coming || '<p class="text-xs text-slate-500">Nothing due in the next 3 months.</p>'}</section>
+            <section class="card" aria-labelledby="h-ch"><h2 id="h-ch">What changed since the previous update${r.previousAt ? ` (${esc(day(r.previousAt, false))})` : ''}</h2>${changes || `<p class="text-xs text-slate-500">${r.previousAt ? 'No changes since the previous update.' : 'This is the first update.'}</p>`}</section>
+        </div>
+        <p class="share-foot text-center text-[11px] text-slate-400 pt-1">Shared from MapIt · Link expires ${esc(day(r.expiresAt))} · Read-only</p></div>`;
+}
+window.addEventListener('hashchange', () => load());
+load();
+</script>
+</body>
+</html>

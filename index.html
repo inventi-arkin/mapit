@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.21.0" data-released="2026-11-30">
+    <meta name="mapit-version" content="2.22.0" data-released="2026-11-30">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -835,6 +835,17 @@
                 <button type="button" id="updates-close" onclick="closeUpdatesPanel()" aria-label="Close" class="w-8 h-8 -mr-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center"><i class="ph-bold ph-x" aria-hidden="true"></i></button></div>
             <div id="updates-list" class="px-5 pb-5 space-y-3 overflow-y-auto custom-scrollbar"></div>
         </aside>
+    </div>
+
+    <!-- 2.22.0 Share links (design/dashboard-phase3.md S-2…S-4): Admins and the roadmap's creator -->
+    <div id="share-modal" role="dialog" aria-modal="true" aria-labelledby="share-modal-title" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
+        <div class="bg-white sm:rounded-2xl sm:max-w-[600px] w-full h-full sm:h-auto sm:max-h-[92vh] border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between gap-2 px-5 py-3 border-b border-slate-100 shrink-0">
+                <h3 class="min-w-0 text-sm font-black text-slate-900 flex items-center gap-2"><span aria-hidden="true">🔗</span><span id="share-modal-title" class="truncate">Share</span></h3>
+                <button type="button" onclick="closeShareModal()" data-dialog-close aria-label="Close" class="text-slate-500 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100"><i class="ph-bold ph-x text-base"></i></button>
+            </div>
+            <div id="share-body" class="p-5 space-y-4 text-xs flex-1 overflow-y-auto custom-scrollbar"></div>
+        </div>
     </div>
 
     <!-- 2.21.0 Publish update (design/dashboard-phase2.md P-1): Admins and the roadmap's creator -->
@@ -4513,6 +4524,8 @@
                 case 'roadmap.moved': return ['Moved into the shared workspace'];
                 case 'roadmap.update_published': return [`Published an update (emailed ${changes.find(c => c.f === 'emailed')?.to || 0})`];
                 case 'roadmap.update_deleted': return [`Deleted the update of ${changes.find(c => c.f === 'published')?.to || ''}`];
+                case 'roadmap.share_created': return [`Created the share link "${changes.find(c => c.f === 'label')?.to || ''}" (expires ${changes.find(c => c.f === 'expires')?.to || ''})`];
+                case 'roadmap.share_revoked': return [`Revoked the share link "${changes.find(c => c.f === 'label')?.to || ''}"`];
                 default: return [entry.action];
             }
         }
@@ -9891,6 +9904,8 @@
                     break;
                 }
                 case 'roadmap.update_deleted': text = `${who} deleted the ${escapeHtml(changes.find(c => c.f === 'published')?.to || '')} update of ${q(label)}`; break;
+                case 'roadmap.share_created': text = `${who} created a share link ${q(changes.find(c => c.f === 'label')?.to || '')} for ${q(label)} · expires ${escapeHtml(changes.find(c => c.f === 'expires')?.to || '')}${changes.find(c => c.f === 'passcode')?.to === 'yes' ? ' · 🔒 passcode' : ''}`; break;   // 2.22.0
+                case 'roadmap.share_revoked': text = `${who} revoked the share link ${q(changes.find(c => c.f === 'label')?.to || '')} for ${q(label)}`; break;
                 case 'roadmap.updated': text = `${who} renamed roadmap ${q(changes[0]?.from ?? label)} to ${q(changes[0]?.to)}`; break;
                 case 'roadmap.sprints_changed': case 'roadmap.workflow_changed': {
                     const what = e.action === 'roadmap.sprints_changed' ? 'sprint calendar' : 'workflow';
@@ -10864,6 +10879,7 @@
             stopDashMoves();
             closeUpdatesPanel(false);
             closePublishModal();
+            closeShareModal();
             stopDashUpdates();
         }
         function saveDashboardSeen() {
@@ -10982,6 +10998,7 @@
                     <span class="dash-asof text-[11px] text-slate-400">Data as of ${escapeHtml(dashDataAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
                     ${dashFilter ? `<button type="button" class="dash-chip dash-noprint text-[11px] font-semibold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200" onclick="toggleDashFilter(null)" aria-label="Clear the filter: ${DASH_BUCKETS[dashFilter][0]}">Showing: ${DASH_BUCKETS[dashFilter][0]} ✕</button>` : ''}
                     ${publisher ? '<button type="button" class="dash-publish ctl ctl-primary ml-auto dash-noprint" onclick="openPublishModal()"><span aria-hidden="true">📣</span>Publish update</button>' : ''}
+                    ${canShare(roadmap) ? '<button type="button" class="dash-share ctl dash-noprint" onclick="openShareModal()"><span aria-hidden="true">🔗</span>Share…</button>' : ''}
                     <button type="button" class="ctl ${publisher ? '' : 'ml-auto'} dash-noprint" onclick="printDashboard()"><i class="ph ph-printer" aria-hidden="true"></i>Print</button>
                 </div>
                 ${!isYear && yearTheme?.title ? `<p class="dash-objective mt-2 text-[11px] text-slate-500 break-words"><b class="text-slate-600">${year} objective:</b> ${escapeHtml(yearTheme.title)}</p>` : ''}
@@ -11378,6 +11395,130 @@
             if (e.key !== 'Escape' || e.defaultPrevented) return;   // the drawer (on top) closes first
             if (!document.getElementById('publish-modal')?.classList.contains('hidden')) { e.preventDefault(); e.stopPropagation(); closePublishModal(); return; }
             if (updatesPanelOpen() && !dashDrawerId) { e.preventDefault(); e.stopPropagation(); closeUpdatesPanel(); }
+        }, true);
+
+        // =======================================================
+        // STAKEHOLDER DASHBOARD, PHASE 3 (2.22.0, specs/dashboard-share-links.md, design/dashboard-phase3.md)
+        // Share links: shareLinks/{token} (token = 32 random characters), served to people without an account by the relay
+        // (shareSummary) on share.html. Admins + the roadmap's creator create / revoke; the passcode is stored as a salted hash.
+        // =======================================================
+        var shareLinks = { rid: '', list: [], unsub: null }, shareMode = 'list', shareCreated = null, shareBusy = false;
+        const canShare = roadmap => useCloudPersistence && canPublish(roadmap);
+        const SHARE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+        function randomChars(n, chars = SHARE_CHARS) { const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map(x => chars[x % chars.length]).join(''); }
+        async function sha256Hex(text) {
+            const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+            return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+        const shareUrl = token => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}share.html#t=${token}`;
+        function stopShareLinks() { shareLinks.unsub?.(); shareLinks = { rid: '', list: [], unsub: null }; }
+        // Admins read every link of the roadmap; a creator reads their own (the rules allow exactly that)
+        function syncShareLinks(roadmap) {
+            if (shareLinks.rid === roadmap.id && shareLinks.unsub) return;
+            stopShareLinks();
+            shareLinks.rid = roadmap.id;
+            const q = isAdmin() ? query(wsCollection('shareLinks'), where('roadmapId', '==', roadmap.id)) : query(wsCollection('shareLinks'), where('createdBy.email', '==', myEmail()));
+            shareLinks.unsub = onSnapshot(q, snap => {
+                shareLinks.list = snap.docs.map(d => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id })).filter(l => l.roadmapId === roadmap.id);
+                if (shareMode === 'list') renderShareModal();
+            }, err => console.warn('Share links unavailable:', err));
+        }
+        const shareStatus = l => l.revokedAt ? 'Revoked' : toMillis(l.expiresAt) <= Date.now() ? 'Expired' : 'Active';
+        const SHARE_PILL = { Active: 'bg-emerald-50 text-emerald-700 border-emerald-200', Expired: 'bg-slate-100 text-slate-500 border-slate-200', Revoked: 'bg-rose-50 text-rose-700 border-rose-200' };
+        window.openShareModal = function() {
+            const roadmap = getActiveRoadmap();
+            if (!canShare(roadmap)) return;
+            shareMode = 'list'; shareCreated = null;
+            syncShareLinks(roadmap);
+            document.getElementById('share-modal-title').textContent = `Share ${roadmap.title || 'roadmap'}`;
+            document.getElementById('share-modal').classList.remove('hidden');
+            renderShareModal();
+        };
+        window.closeShareModal = function() { document.getElementById('share-modal')?.classList.add('hidden'); stopShareLinks(); };
+        window.setShareMode = function(m) { shareMode = m; renderShareModal(); if (m === 'new') setTimeout(() => document.getElementById('share-label')?.focus(), 0); };
+        function renderShareModal() {
+            const box = document.getElementById('share-body'), roadmap = getActiveRoadmap();
+            if (!box || !roadmap) return;
+            if (shareMode === 'created' && shareCreated) {
+                const c = shareCreated;
+                box.innerHTML = `<div class="share-created rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3">
+                    <p class="font-bold text-emerald-800">✓ Link created · ${escapeHtml(c.label)}</p>
+                    <label class="block"><span class="text-[11px] font-bold text-slate-600">Link</span><span class="mt-1 flex gap-2"><input id="share-url" readonly value="${escapeHtml(c.url)}" class="flex-1 min-w-0 px-3 py-2 border border-slate-200 rounded-lg bg-white font-mono text-[11px]"><button type="button" class="ctl ctl-primary" onclick="copyShare('share-url', this)">Copy link</button></span></label>
+                    ${c.passcode ? `<label class="block"><span class="text-[11px] font-bold text-slate-600">Passcode</span><span class="mt-1 flex gap-2"><input id="share-pass-out" readonly value="${escapeHtml(c.passcode)}" class="flex-1 min-w-0 px-3 py-2 border border-slate-200 rounded-lg bg-white font-mono"><button type="button" class="ctl" onclick="copyShare('share-pass-out', this)">Copy passcode</button></span><span class="block mt-1 text-[11px] text-rose-700">Send the passcode separately. MapIt can't show it again.</span></label>` : ''}
+                </div>
+                <div class="flex justify-end"><button type="button" class="ctl ctl-primary" onclick="setShareMode('list')">Done</button></div>`;
+                return;
+            }
+            if (shareMode === 'new') {
+                const day = n => new Date(Date.now() + n * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                box.innerHTML = `<p class="font-bold text-slate-900">New link</p>
+                    <label class="block"><span class="flex justify-between text-[11px] font-bold text-slate-600 mb-1">Label <span class="font-normal text-slate-400">required</span></span><input id="share-label" maxlength="80" placeholder="e.g. Acme steering group" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-brand-500 outline-none"></label>
+                    <fieldset><legend class="text-[11px] font-bold text-slate-600 mb-1">Expires in</legend><div class="flex flex-wrap items-center gap-2">${[7, 30, 90].map(n => `<label class="share-exp inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold cursor-pointer has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 has-[:checked]:text-brand-800"><input type="radio" name="share-exp" value="${n}" class="accent-brand-600" ${n === 30 ? 'checked' : ''} onchange="document.getElementById('share-exp-date').textContent = 'on ' + this.dataset.day" data-day="${day(n)}">${n} days</label>`).join('')}<span id="share-exp-date" class="text-[11px] text-slate-500">on ${day(30)}</span></div></fieldset>
+                    <label class="block"><span class="text-[11px] font-bold text-slate-600 mb-1 block">Passcode <span class="font-normal text-slate-400">(optional)</span></span><span class="flex gap-2"><input id="share-pass" maxlength="40" autocomplete="off" class="flex-1 min-w-0 px-3 py-2 border border-slate-200 rounded-lg font-mono focus:border-brand-500 outline-none"><button type="button" class="ctl" onclick="suggestSharePass()">Suggest</button></span>
+                        <span class="block mt-1 text-[11px] text-slate-500">They'll need it to open the link. Send it separately (e.g. by chat).</span></label>
+                    <p id="share-error" class="hidden text-[11px] font-semibold text-rose-600" role="alert"></p>
+                    <div class="flex justify-end gap-2 pt-3 border-t border-slate-100"><button type="button" class="ctl ctl-quiet" onclick="setShareMode('list')">Cancel</button><button type="button" id="share-create" class="ctl ctl-primary" onclick="createShareLink()">Create link</button></div>`;
+                return;
+            }
+            const order = { Active: 0, Expired: 1, Revoked: 2 };
+            const links = shareLinks.list.slice().sort((a, b) => order[shareStatus(a)] - order[shareStatus(b)] || toMillis(b.createdAt) - toMillis(a.createdAt));
+            const noUpdate = !latestUpdate(roadmap);
+            box.innerHTML = `<div class="flex items-start gap-3"><p class="flex-1 text-slate-500">People with a link see the <b class="text-slate-700">latest published update</b> of this roadmap, without signing in. They never see names, descriptions, tasks or comments.</p><button type="button" class="share-new ctl ctl-primary shrink-0" onclick="setShareMode('new')">+ New link</button></div>
+                ${noUpdate ? `<p class="share-noupdate rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">No update has been published yet, so links show "No update yet". <button type="button" class="font-semibold underline" onclick="closeShareModal(); openPublishModal()">Publish update</button></p>` : ''}
+                ${links.length ? `<div class="share-list divide-y divide-slate-100 border border-slate-200 rounded-xl">${links.map(l => { const st = shareStatus(l); return `<div class="share-link p-3 flex items-start gap-3 ${st === 'Active' ? '' : 'opacity-60'}" data-token-end="${escapeHtml(l.id.slice(-4))}">
+                    <div class="flex-1 min-w-0"><p class="font-bold text-slate-900 truncate">${escapeHtml(l.label || 'Link')}${l.passcodeHash ? ' <span title="Has a passcode" aria-label="Has a passcode">🔒</span>' : ''}</p>
+                    <p class="text-[11px] text-slate-500">Created ${escapeHtml(updDay(l.createdAt))} by ${escapeHtml(liveName(l.createdBy) || '')} · <b class="text-slate-700">Expires ${escapeHtml(updDay(l.expiresAt, true))}</b>${st === 'Active' ? ` (in ${Math.max(1, Math.ceil((toMillis(l.expiresAt) - Date.now()) / 864e5))} days)` : ''}</p>
+                    <p class="share-opens text-[11px] text-slate-500">${l.openCount ? `Opened ${l.openCount} ${l.openCount === 1 ? 'time' : 'times'}${l.lastOpenedAt ? ` · last ${escapeHtml(updDay(l.lastOpenedAt))}` : ''}` : 'Not opened yet'}</p></div>
+                    <div class="flex flex-col items-end gap-2 shrink-0"><span class="share-status inline-flex items-center h-5 px-2 rounded-full border text-[10px] font-extrabold ${SHARE_PILL[st]}">${st}</span>
+                    ${st === 'Active' ? `<span class="flex gap-1.5"><button type="button" class="ctl" data-token="${escapeHtml(l.id)}" onclick="copyShareLink(this.dataset.token, this)">Copy link</button><button type="button" class="share-revoke ctl text-rose-600" data-token="${escapeHtml(l.id)}" onclick="revokeShareLink(this.dataset.token)">Revoke</button></span>` : ''}</div></div>`; }).join('')}</div>`
+                    : '<p class="share-empty text-slate-500">No links yet. Create one to share this roadmap\'s updates with people outside MapIt.</p>'}
+                <p class="text-[11px] text-slate-400">${isAdmin() ? 'You see every link on this roadmap (Admin).' : 'You see the links you created.'}</p>`;
+        }
+        // 8 characters without look-alikes (0/O, 1/l/I)
+        window.suggestSharePass = function() { const i = document.getElementById('share-pass'); if (i) i.value = randomChars(8, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'); };
+        window.copyShareLink = function(token, btn) { copyText(shareUrl(token), btn); };
+        window.copyShare = function(id, btn) { copyText(document.getElementById(id)?.value || '', btn); };
+        function copyText(text, btn) {
+            const done = () => { if (btn) { const t = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = t; }, 2000); } announce('Copied'); };
+            (navigator.clipboard?.writeText(text) || Promise.reject()).then(done, () => { const i = document.createElement('textarea'); i.value = text; document.body.appendChild(i); i.select(); try { document.execCommand('copy'); } catch (e) { /* ignore */ } i.remove(); done(); });
+        }
+        function announce(msg) { const a = document.getElementById('rank-announcer'); if (a) { a.textContent = ''; setTimeout(() => { a.textContent = msg; }, 30); } }
+        window.createShareLink = async function() {
+            const roadmap = getActiveRoadmap();
+            if (!canShare(roadmap) || shareBusy) return;
+            const err = document.getElementById('share-error');
+            const label = (document.getElementById('share-label')?.value || '').trim().slice(0, 80);
+            if (!label) { err.textContent = 'Give the link a label, e.g. who it\'s for.'; err.classList.remove('hidden'); document.getElementById('share-label')?.focus(); return; }
+            const days = Number(document.querySelector('input[name="share-exp"]:checked')?.value) || 30;
+            const pass = (document.getElementById('share-pass')?.value || '').trim();
+            const token = randomChars(32), salt = pass ? randomChars(16) : '';
+            const hash = pass ? await sha256Hex(salt + pass) : '';
+            const expires = new Date(Date.now() + days * 864e5);
+            const aid = newId('a');
+            const entry = auditEntry(roadmap, 'roadmap.share_created', { type: 'roadmap', id: roadmap.id, label: roadmap.title }, [{ f: 'label', to: label }, { f: 'expires', to: updDay(expires, true) }, { f: 'link', to: '…' + token.slice(-4) }, { f: 'passcode', to: pass ? 'yes' : 'no' }]);
+            shareBusy = true;
+            const btn = document.getElementById('share-create'); if (btn) btn.disabled = true;
+            const ok = await commitBatch(batch => {
+                batch.set(wsRef('shareLinks', token), { roadmapId: roadmap.id, roadmapTitle: clip(roadmap.title || '', 200), label, createdBy: actor(), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(expires.getTime()),
+                    revokedAt: null, revokedBy: null, passcodeSalt: salt, passcodeHash: hash, openCount: 0, lastOpenedAt: null, lastAuditId: aid });
+                batch.set(auditRef(aid), entry);
+            }, 'create the share link');
+            shareBusy = false; if (btn) btn.disabled = false;
+            if (!ok) return;
+            shareCreated = { url: shareUrl(token), passcode: pass, label };
+            setShareMode('created');
+        };
+        window.revokeShareLink = async function(token) {
+            const roadmap = getActiveRoadmap(), l = shareLinks.list.find(x => x.id === token);
+            if (!roadmap || !l || shareStatus(l) !== 'Active') return;
+            const ok = await confirmAction({ title: 'Revoke share link', messageHtml: `Turn off <strong class="text-slate-900">"${escapeHtml(l.label || 'Link')}"</strong>? People with this link will see "This link was turned off".`, confirmLabel: 'Revoke link', icon: 'ph-link-break' });
+            if (!ok) return;
+            const aid = newId('a');
+            const entry = auditEntry(roadmap, 'roadmap.share_revoked', { type: 'roadmap', id: roadmap.id, label: roadmap.title }, [{ f: 'label', to: l.label || '' }, { f: 'link', to: '…' + token.slice(-4) }]);
+            if (await commitBatch(batch => { batch.update(wsRef('shareLinks', token), { revokedAt: serverTimestamp(), revokedBy: actor(), lastAuditId: aid }); batch.set(auditRef(aid), entry); }, 'revoke the share link')) showSaveStatus('info', 'Link turned off');
+        };
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && !e.defaultPrevented && !document.getElementById('share-modal')?.classList.contains('hidden') && document.getElementById('confirm-delete-modal')?.classList.contains('hidden')) { e.preventDefault(); closeShareModal(); }
         }, true);
 
         // ---- Themes (T-1, T-2): roadmaps/{id}.themes = { "2026": {title, note}, "2026-Q4": {title, note} } ----
