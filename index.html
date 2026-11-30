@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.18.0" data-released="2026-11-28">
+    <meta name="mapit-version" content="2.19.0" data-released="2026-11-30">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -140,6 +140,8 @@
             .list-row .lr-state { grid-area: status; } .list-row .lr-stage { grid-area: stage; } .list-row .lr-module { grid-area: module; }
             .list-row .lr-effort { grid-area: effort; } .list-row .lr-chips { grid-area: chips; overflow: hidden; } .list-row .lr-people { grid-area: people; }
         }
+        /* 2.19.0: on a full Editor phone line the At-risk pill keeps only its 🚩 (title and screen-reader text keep the reason) */
+        .risk-pill.risk-compact .risk-word { display: none; }
         /* 2.18.0 Ask MapIt: the waiting dots */
         .assist-dots span { width: 6px; height: 6px; border-radius: 9999px; background: #94a3b8; animation: assist-dot 1.2s infinite; }
         .assist-dots span:nth-child(2) { animation-delay: .15s; } .assist-dots span:nth-child(3) { animation-delay: .3s; }
@@ -386,6 +388,9 @@
                     </button>
                     <button type="button" role="menuitem" id="assistant-settings-btn" onclick="openAssistSettings()" class="hidden w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
                         <span class="text-base w-4 text-center" aria-hidden="true">✨</span> Assistant…
+                    </button>
+                    <button type="button" role="menuitem" id="dashboard-settings-btn" onclick="openDashboardSettings()" class="admin-only w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
+                        <i class="ph-bold ph-squares-four text-base text-indigo-600" aria-hidden="true"></i> Dashboard…
                     </button>
                     <button type="button" role="menuitem" id="workflow-btn" onclick="openWorkflowSettings()" class="hidden w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
                         <i class="ph-bold ph-flow-arrow text-base text-indigo-600" aria-hidden="true"></i> Workflow
@@ -770,6 +775,7 @@
                         <span id="modal-rank-effort" class="flex items-center gap-1.5 text-xs text-slate-500"></span>
                     </div>
                     <div id="modal-over-note" class="hidden mb-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs"></div>
+                    <div id="modal-risk" class="hidden mb-2"></div>
                     <h3 id="modal-feature-name" class="text-lg font-bold text-slate-900 leading-snug break-words">Feature Title</h3>
                     <p id="modal-module-name" class="text-xs text-brand-600 font-semibold">Module Name</p>
                 </div>
@@ -879,6 +885,52 @@
     </div>
 
     <!-- Modal: Capacity (2.3.0) -->
+    <!-- 2.19.0 Edit theme (design/dashboard-phase0.md T-2) -->
+    <div id="theme-modal" role="dialog" aria-modal="true" aria-labelledby="theme-modal-title" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
+        <div class="bg-white sm:rounded-2xl sm:max-w-md w-full h-full sm:h-auto border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-3 border-b border-slate-100 shrink-0">
+                <h3 class="text-sm font-black text-slate-900 flex items-center gap-2"><span aria-hidden="true">🎯</span><span id="theme-modal-title">Theme</span></h3>
+                <button type="button" onclick="closeThemeEditor()" data-dialog-close aria-label="Close" class="text-slate-500 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100"><i class="ph-bold ph-x text-base"></i></button>
+            </div>
+            <div class="p-5 space-y-3 text-xs flex-1 overflow-y-auto">
+                <label class="block"><span class="flex justify-between text-[11px] font-bold text-slate-600 mb-1">Theme <span id="theme-title-count" class="font-normal text-slate-400">0/120</span></span><input id="theme-title" maxlength="120" oninput="themeCounts()" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-brand-500 outline-none"></label>
+                <label class="block"><span class="flex justify-between text-[11px] font-bold text-slate-600 mb-1">Note (optional) <span id="theme-note-count" class="font-normal text-slate-400">0/280</span></span><textarea id="theme-note" maxlength="280" rows="3" oninput="themeCounts()" placeholder="e.g. Exit: <1% failed invoices" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-brand-500 outline-none"></textarea></label>
+                <p class="text-[10px] text-slate-400">Shown on the quarter or year card in the Annual and Quarterly views and, from 2.20.0, on the Dashboard.</p>
+                <p id="theme-error" class="hidden text-[11px] font-semibold text-rose-600" role="alert"></p>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-100 flex items-center gap-2 shrink-0">
+                <button type="button" id="theme-remove" onclick="removeTheme()" class="text-xs font-semibold text-rose-600 hover:underline">Remove theme</button>
+                <button type="button" onclick="closeThemeEditor()" class="ctl ctl-quiet ml-auto">Cancel</button>
+                <button type="button" onclick="saveTheme()" class="ctl ctl-primary">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2.19.0 Dashboard settings (Admins; design/dashboard-phase0.md S-1) -->
+    <div id="dashboard-settings-modal" role="dialog" aria-modal="true" aria-labelledby="dashboard-settings-title" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
+        <div class="bg-white sm:rounded-2xl sm:max-w-md w-full h-full sm:h-auto sm:max-h-[90vh] border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-3 border-b border-slate-100 shrink-0">
+                <h3 id="dashboard-settings-title" class="text-sm font-black text-slate-900 flex items-center gap-2"><i class="ph-bold ph-squares-four text-indigo-600" aria-hidden="true"></i>Dashboard</h3>
+                <button type="button" onclick="closeDashboardSettings()" data-dialog-close aria-label="Close" class="text-slate-500 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100"><i class="ph-bold ph-x text-base"></i></button>
+            </div>
+            <div class="p-5 space-y-3 text-xs overflow-y-auto custom-scrollbar flex-1">
+                <button type="button" id="dash-land-exec" role="switch" aria-checked="true" onclick="toggleDashSwitch('landingForExecutives')" class="sw w-full justify-between"><span class="label">👔 Executives land on the Dashboard</span><span class="track" aria-hidden="true"><span class="knob"></span></span></button>
+                <button type="button" id="dash-land-viewers" role="switch" aria-checked="true" onclick="toggleDashSwitch('landingForViewers')" class="sw w-full justify-between"><span class="label">Viewers land on the Dashboard</span><span class="track" aria-hidden="true"><span class="knob"></span></span></button>
+                <p class="text-[10px] text-slate-400">Takes effect when the Dashboard opens in 2.20.0. Executives are people with a position tagged Executive (any role). Everyone else lands on the Roadmap. Executives and Viewers also see the Dashboard first in the menu.</p>
+                <div>
+                    <span class="block text-[11px] font-bold text-slate-600 mb-1">Hidden modules</span>
+                    <div id="dash-mod-search-wrap" class="hidden mb-1.5"><input type="search" placeholder="Search modules…" aria-label="Search modules" oninput="filterDashModules(this.value)" class="w-full px-3 py-1.5 border border-slate-200 rounded-lg"></div>
+                    <div id="dash-modules" class="rounded-lg border border-slate-200 divide-y divide-slate-50 max-h-60 overflow-y-auto"></div>
+                    <p class="mt-1 text-[10px] text-slate-400">Hidden modules don't appear in any Dashboard widget or count. Team views are unchanged.</p>
+                </div>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-100 flex justify-end gap-2 shrink-0">
+                <button type="button" onclick="closeDashboardSettings()" class="ctl ctl-quiet">Cancel</button>
+                <button type="button" onclick="saveDashboardSettings()" class="ctl ctl-primary">Save</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 2.17.0 My profile (specs/profile.md, design/profile.md D-2) -->
     <div id="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-title" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4">
         <div class="bg-white sm:rounded-2xl sm:max-w-md w-full h-full sm:h-auto sm:max-h-[92vh] border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
@@ -934,7 +986,7 @@
                 <button type="button" onclick="closePositionsWindow()" data-dialog-close aria-label="Close" class="text-slate-500 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100"><i class="ph-bold ph-x text-base"></i></button>
             </div>
             <div class="p-5 space-y-2 text-xs overflow-y-auto custom-scrollbar flex-1">
-                <p class="text-[11px] text-slate-500">People pick one of these in My profile; Admins can also set it in Users. Renaming one updates everyone who has it.</p>
+                <p class="text-[11px] text-slate-500">People pick one of these in My profile; Admins can also set it in Users. Renaming one updates everyone who has it. 👔 <b>Executive</b>: people with that position land on the Dashboard and see it first.</p>
                 <div id="positions-rows" class="space-y-1.5"></div>
                 <button type="button" onclick="addPositionRow()" class="text-xs font-semibold text-brand-700 hover:underline">+ Add position</button>
                 <p id="positions-error" class="hidden text-[11px] font-semibold text-rose-600" role="alert"></p>
@@ -1024,7 +1076,7 @@
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
                             <div class="space-y-1 min-w-0">
                                 <label for="detail-item-moveto" class="text-xs font-semibold text-slate-700">Rank <span id="detail-rank-label" class="font-normal text-slate-500"></span></label>
                                 <input type="number" id="detail-item-moveto" step="1" min="1" placeholder="Move to #" class="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none transition-all">
@@ -1038,6 +1090,17 @@
                                 <div id="detail-item-status-label" class="px-3 py-1.5 text-sm rounded-xl bg-slate-50 border border-slate-200 text-slate-700 truncate"></div>
                                 <input type="hidden" id="detail-item-status">
                             </div>
+                            <!-- 2.19.0 Risk (design/dashboard-phase0.md R-1; as built a select, so the window still fits 600 px) -->
+                            <div id="edit-risk-field" class="space-y-1 min-w-0">
+                                <label for="edit-risk-select" class="text-xs font-semibold text-slate-700 flex items-center gap-1 min-w-0">Risk <span id="edit-risk-state" class="font-normal text-[11px] truncate"></span></label>
+                                <select id="edit-risk-select" onchange="setEditRisk(this.value)" class="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none transition-all disabled:bg-slate-50"><option value="auto">Automatic</option><option value="flagged">🚩 Flag at risk</option><option value="cleared">Clear risk</option></select>
+                                <input type="hidden" id="detail-item-risk" value="auto">
+                            </div>
+                        </div>
+                        <div id="edit-risk-note-wrap" class="hidden">
+                            <label for="edit-risk-note" class="flex justify-between text-[11px] font-semibold text-slate-600"><span id="edit-risk-note-label">Why is it at risk?</span><span id="edit-risk-note-count" class="font-normal text-slate-400">0/140</span></label>
+                            <input id="edit-risk-note" maxlength="140" oninput="renderEditRisk()" placeholder="One line, e.g. Vendor API not delivered" class="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none">
+                            <p id="edit-risk-error" class="hidden text-[11px] font-semibold text-rose-600">A short note is required.</p>
                         </div>
                         <p id="detail-load-note" class="hidden" role="status"></p>
 
@@ -2749,7 +2812,7 @@
                     <span class="lr-name list-name font-bold text-slate-900 min-w-0 flex items-center"><span class="truncate min-w-0">${escapeHtml(item.name)}</span></span>
                     <span class="lr-status text-[11px] text-slate-500">
                         <span class="lr-state flex items-center gap-1.5 min-w-0 shrink-0 xl:shrink" title="${escapeHtml(`Status: ${STATUS_LABELS[status]} · Stage: ${stageName(id)} · ${pct}%`)}"><span class="w-2 h-2 rounded-full shrink-0 ${STATUS_DOT[status]}" aria-hidden="true"></span><span class="status-text text-slate-700 xl:font-semibold">${escapeHtml(STATUS_LABELS[status])}</span><span class="hidden xl:block flex-1 min-w-[1.5rem] h-1.5 bg-slate-100 rounded-full overflow-hidden" aria-hidden="true"><span class="block h-full rounded-full ${stageColor(id)[1]}" style="width:${pct}%"></span></span><span class="status-pct tabular-nums ${pct >= 100 ? 'text-emerald-600' : 'text-slate-700'}">${pct}%</span>${warn('hidden xl:inline-flex')}</span>
-                        <span class="lr-stage stage-line min-w-0 truncate xl:self-start"><span class="xl:hidden">· </span>${escapeHtml(stageText)}</span>
+                        ${(() => { const rs = riskState(item); return rs.atRisk ? `<span class="lr-stage lr-risk min-w-0 truncate xl:self-start flex items-center gap-1">${riskPillHtml(item, rs)}<span class="hidden xl:inline truncate text-[11px] text-rose-700">· ${escapeHtml(rs.reason)}</span></span>` : `<span class="lr-stage stage-line min-w-0 truncate xl:self-start"><span class="xl:hidden">· </span>${escapeHtml(stageText)}</span>`; })()}
                     </span>
                     <span class="lr-month flex items-center justify-end xl:justify-start gap-1 whitespace-nowrap text-[11px] xl:text-xs ${over ? 'text-rose-700 font-semibold' : 'text-slate-600'} self-center">${warn('inline-flex xl:hidden')}${month}</span>
                     <span class="lr-meta text-[11px] text-slate-500">
@@ -2801,7 +2864,7 @@
         new MutationObserver(queueFitListRows).observe(document.getElementById('roadmap-container') || document.body, { childList: true, subtree: true });
 
         // A collapsible header (level 1 = card header, level 2 = sub-period row) and its body
-        function listBlockHtml({ key, defaultOpen, title, sub, items, loadHtml, drill, level, body, attrs = '' }) {
+        function listBlockHtml({ key, defaultOpen, title, sub, items, loadHtml, drill, level, body, attrs = '', theme = null }) {
             listKeys.set(key, defaultOpen);
             listBodies.set(key, body);
             const open = isListOpen(key);
@@ -2820,13 +2883,14 @@
                     </button>
                     ${drill ? `<button type="button" onclick="drillDown('${drill.perspective}', '${escapeHtml(drill.period)}')" aria-label="${escapeHtml(drill.label)}" title="${escapeHtml(drill.label)}" class="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-slate-500 hover:bg-white hover:text-brand-600"><i class="ph-bold ph-arrow-right text-xs" aria-hidden="true"></i></button>` : ''}
                 </div>
+                ${theme ? `<div class="${level === 1 ? 'bg-slate-50/80' : 'bg-white'}">${themeLineHtml(getActiveRoadmap(), theme.key, theme.kind)}</div>` : ''}
                 <div class="list-body ${open ? '' : 'hidden'} ${level === 2 ? 'md:pl-5' : ''}" data-list-body="${escapeHtml(key)}">${open ? body() : ''}</div>
             </div>`;
         }
-        function listEmptyHtml(title, sub) {
-            return `<div class="list-empty flex items-center gap-2 px-3 py-1.5 border-t border-dashed border-slate-200 text-xs">
+        function listEmptyHtml(title, sub, themeKey = null) {
+            return `<div class="list-empty-wrap border-t border-dashed border-slate-200"><div class="list-empty flex items-center gap-2 px-3 py-1.5 text-xs">
                 <span class="w-2.5 shrink-0"></span><span class="font-bold text-slate-600">${escapeHtml(title)}</span>${sub ? `<span class="text-[10px] text-slate-500">${escapeHtml(sub)}</span>` : ''}
-                <span class="ml-auto text-[11px] text-slate-500 italic">No deliverables</span></div>`;
+                <span class="ml-auto text-[11px] text-slate-500 italic">No deliverables</span></div>${themeKey ? themeLineHtml(getActiveRoadmap(), themeKey, 'quarter') : ''}</div>`;
         }
         // One section: slim timeline label + marker on the left, the card on the right
         function listSection({ period, label, sublabel, allDone, muted, card }) {
@@ -2924,10 +2988,10 @@
                 const body = () => [1, 2, 3, 4].map(n => {
                     const qKey = `Q${n}`;
                     const qItems = yItems.filter(i => Math.ceil(parseInt(i.date.slice(5, 7), 10) / 3) === n);
-                    if (!qItems.length) return listEmptyHtml(qKey, QUARTER_MONTHS[qKey]);
+                    if (!qItems.length) return listEmptyHtml(qKey, QUARTER_MONTHS[qKey], `${year}-Q${n}`);
                     return listBlockHtml({
                         key: `Q|${year}|${n}`, defaultOpen: openQuarters.has(`${year}-Q${n}`), title: qKey, sub: QUARTER_MONTHS[qKey], items: qItems, level: 2,
-                        attrs: `data-quarter="${qKey} ${year}"`,
+                        attrs: `data-quarter="${qKey} ${year}"`, theme: { key: `${year}-Q${n}`, kind: 'quarter' },
                         loadHtml: loadVisible(roadmap) ? quarterLoadHtml(roadmap, year, n) : '',
                         drill: { perspective: 'quarter', period: `${qKey} ${year}`, label: `Open ${qKey} ${year} in the Quarterly view` },
                         body: () => listRowsHtml(roadmap, qItems, `Q|${year}|${n}`)
@@ -2936,7 +3000,7 @@
                 // Register the quarter keys even while the year is closed (Expand all reaches them)
                 if (!isListOpen(`Y|${year}`)) [1, 2, 3, 4].forEach(n => { if (yItems.some(i => Math.ceil(parseInt(i.date.slice(5, 7), 10) / 3) === n)) listKeys.set(`Q|${year}|${n}`, openQuarters.has(`${year}-Q${n}`)); });
                 listSection({ period: year, label: year, sublabel: 'Annual', allDone: done === yItems.length, card: listBlockHtml({
-                    key: `Y|${year}`, defaultOpen: openYears.has(year), title: year, items: yItems, level: 1, body
+                    key: `Y|${year}`, defaultOpen: openYears.has(year), title: year, items: yItems, level: 1, body, theme: { key: year, kind: 'year' }
                 }) });
             });
             backlogSection(roadmap, items.filter(i => !i.date));
@@ -2973,7 +3037,7 @@
                 if (!isListOpen(`Q|${year}|${n}`)) yms.forEach(ym => { if (byMonth[ym]) listKeys.set(`M|${ym}`, openMonths.has(ym)); });
                 const firstMonth = yms.find(ym => byMonth[ym]);
                 listSection({ period: label(k), label: `Q${n}`, sublabel: `'${year.slice(2)}`, allDone: done === qItems.length, card: listBlockHtml({
-                    key: `Q|${year}|${n}`, defaultOpen: openQuarters.has(k), title: label(k), sub: QUARTER_MONTHS[`Q${n}`], items: qItems, level: 1,
+                    key: `Q|${year}|${n}`, defaultOpen: openQuarters.has(k), title: label(k), sub: QUARTER_MONTHS[`Q${n}`], items: qItems, level: 1, theme: { key: k, kind: 'quarter' },
                     loadHtml: loadVisible(roadmap) ? quarterLoadHtml(roadmap, year, n) : '',
                     drill: firstMonth ? { perspective: 'month', period: firstMonth, label: `Open ${formatMonthFull(parseInt(firstMonth.slice(5), 10))} ${year} in the Monthly view` } : null,
                     body
@@ -3166,7 +3230,7 @@
                             <span class="min-w-[3rem] max-w-[7rem] truncate text-brand-600 font-semibold">${escapeHtml(item.module)}</span>
                             <span class="shrink-0">· ${escapeHtml(formatMonthYear(item.date))}</span>
                             ${effort ? `<span class="shrink-0" data-fit="4">· ${fmtDays(effort)}</span>` : ''}
-                            <span class="editor-status min-w-0 flex items-center gap-1 whitespace-nowrap overflow-hidden">${statusShortHtml(item)}</span>
+                            <span class="editor-status min-w-0 flex items-center gap-1 whitespace-nowrap overflow-hidden">${statusShortHtml(item)}</span>${riskPillHtml(item)}
                             ${item.owner?.email || (item.team || []).length ? `<span class="shrink-0" data-fit="5">${peopleStackHtml(item, 1, 'sm')}</span>` : ''}
                             ${sprintChipsHtml(roadmap, item, 1) ? `<span class="shrink-0 flex" data-fit="2">${sprintChipsHtml(roadmap, item, 1)}</span>` : ''}
                             ${overFlagHtml(roadmap, item) ? `<span class="shrink-0" data-fit="1">${overFlagHtml(roadmap, item)}</span>` : ''}
@@ -3212,6 +3276,8 @@
                 const parts = [...line.querySelectorAll('[data-fit]')].sort((a, b) => a.dataset.fit - b.dataset.fit);
                 parts.forEach(p => p.classList.remove('hidden'));
                 line.firstElementChild.style.minWidth = '';
+                const pill = line.querySelector('.risk-pill');
+                pill?.classList.remove('risk-compact');
                 if (status) {
                     status.classList.remove('shrink-0');
                     if (status.dataset.full) { label.textContent = status.dataset.full; status.removeAttribute('title'); status.firstElementChild.removeAttribute('aria-label'); delete status.dataset.full; }
@@ -3231,7 +3297,8 @@
                 }
                 // People give way last, to the line only
                 for (const p of parts.filter(p => p.dataset.fit > 4)) { if (!over(line)) break; p.classList.add('hidden'); }
-                // Last resort: the module name truncates further
+                // Then the At-risk pill keeps only its 🚩; last resort: the module name truncates further
+                if (over(line) && pill) pill.classList.add('risk-compact');
                 if (over(line)) line.firstElementChild.style.minWidth = '0';
             }
         }
@@ -4100,6 +4167,8 @@
             if (detailPct) detailPct.textContent = `${stageProgress(item)}%`;
 
             setDetailStatusBadge(statusForStage(currentStageId(item)));
+            detailRiskOpen = false;
+            renderDetailRisk(item);
             const desc = document.getElementById('modal-description');
             desc.textContent = item.description || 'No additional context provided.';
             desc.classList.add('line-clamp-3');
@@ -4265,7 +4334,7 @@
         };
 
         // Audit entry -> lines of text for the activity list (first line is the headline)
-        const FIELD_LABELS = { owner: 'Owner', team: 'Team', people: 'People', name: 'Name', module: 'Module', date: 'Target date', status: 'Status', inclusions: 'Scope', description: 'Description', feedbackIds: 'Linked feedback', title: 'Title', category: 'Category', source: 'Source', rank: 'Rank', effortDays: 'Effort', defaultDays: 'Default capacity', stage: 'Stage', skipped: 'Skipped stages', stageRedeemed: 'Completed later', note: 'Note' };
+        const FIELD_LABELS = { risk: 'Risk', theme: 'Theme', owner: 'Owner', team: 'Team', people: 'People', name: 'Name', module: 'Module', date: 'Target date', status: 'Status', inclusions: 'Scope', description: 'Description', feedbackIds: 'Linked feedback', title: 'Title', category: 'Category', source: 'Source', rank: 'Rank', effortDays: 'Effort', defaultDays: 'Default capacity', stage: 'Stage', skipped: 'Skipped stages', stageRedeemed: 'Completed later', note: 'Note' };
         function describeAudit(entry) {
             const changes = entry.changes || [];
             const line = c => {
@@ -4819,7 +4888,7 @@
             if (!ref?.email) return null;
             const d = peopleDir.get(ref.email);
             const name = d?.name || ref.name || ref.email.split('@')[0];
-            return { email: ref.email, name, fullName: d?.fullName || name, nickname: d?.nickname || '', position: positionLabel(d?.positionId), photoURL: d?.photoURL || '', noAccess: !!d?.noAccess };
+            return { email: ref.email, name, fullName: d?.fullName || name, nickname: d?.nickname || '', position: positionLabel(d?.positionId), executive: positionIsExec(d?.positionId), photoURL: d?.photoURL || '', noAccess: !!d?.noAccess };
         }
         function avatarColor(email) {
             let h = 7;
@@ -4832,7 +4901,7 @@
         // 2.17.0: "Ana (Ana Cruz-Villanueva) · QA Lead": the shown name, the full name when a nickname differs, the position
         function personLabel(p) {
             if (!p) return '';
-            return `${p.name}${p.nickname && p.fullName && p.fullName !== p.name ? ` (${p.fullName})` : ''}${p.position ? ' · ' + p.position : ''}`;
+            return `${p.name}${p.nickname && p.fullName && p.fullName !== p.name ? ` (${p.fullName})` : ''}${p.position ? ' · ' + p.position : ''}${p.executive ? ' · Executive' : ''}`;
         }
         // The current shown name for someone on a saved record (comments, bell, Activity, History); "System (via …)" stays
         function liveName(by) {
@@ -4998,7 +5067,7 @@
                 const e = escapeHtml(p.email), n = escapeHtml(p.name);
                 return `<div class="people-row flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-50" data-email="${e}">
                     ${avatarHtml(p, isOwner ? 'Owner' : 'Team', 'sm')}
-                    <span class="flex-1 min-w-0"><span class="block font-semibold text-slate-800 truncate">${n}${p.email === myEmail() ? ' <span class="font-normal text-slate-500">(you)</span>' : ''}${p.noAccess ? ' <span class="font-normal italic text-slate-400">(no access)</span>' : ''}</span><span class="block text-[10px] text-slate-500 truncate">${p.position ? `<span class="people-position text-slate-600">${escapeHtml(p.position)}</span> · ` : ''}${e}</span></span>
+                    <span class="flex-1 min-w-0"><span class="block font-semibold text-slate-800 truncate">${n}${p.email === myEmail() ? ' <span class="font-normal text-slate-500">(you)</span>' : ''}${p.noAccess ? ' <span class="font-normal italic text-slate-400">(no access)</span>' : ''}</span><span class="block text-[10px] text-slate-500 truncate">${p.position ? `<span class="people-position text-slate-600">${escapeHtml(p.position)}</span>${p.executive ? ' ' + execPillHtml() : ''} · ` : ''}${e}</span></span>
                     <input type="radio" name="edit-people-owner" value="${e}" ${isOwner ? 'checked' : ''} ${p.noAccess && !isOwner ? 'disabled' : ''} onchange="setEditOwner(this.value)" aria-label="Owner: ${n}" class="mr-6 text-brand-600">
                     <input type="checkbox" value="${e}" ${inTeam ? 'checked' : ''} ${isOwner || (p.noAccess && !inTeam) || (full && !inTeam) ? 'disabled' : ''} onchange="toggleEditTeam(this.value, this.checked)" aria-label="Team: ${n}" class="mr-2 rounded text-brand-600">
                 </div>`;
@@ -6348,7 +6417,7 @@
         // ---- Edit window: what the user changed vs. what others changed meanwhile ----
         const EDIT_FIELDS = {
             name: 'detail-item-name', module: 'detail-item-module', date: 'detail-item-date', status: 'detail-item-status',
-            inclusions: 'detail-item-inclusions', description: 'detail-item-description', feedbackIds: null, effortDays: 'detail-item-effort', people: null
+            inclusions: 'detail-item-inclusions', description: 'detail-item-description', feedbackIds: null, effortDays: 'detail-item-effort', people: null, risk: 'detail-item-risk'
         };
         let editBaseline = {};   // field -> value the form started from (updated when someone else saves)
 
@@ -6357,6 +6426,7 @@
             if (field === 'feedbackIds') return [...(item.feedbackIds || [])].sort().join('|');
             if (field === 'people') return peopleKey(item.owner, item.team);
             if (field === 'status') return item.status || 'planned';
+            if (field === 'risk') return riskValueOf(item);
             if (field === 'date') return String(item.date || '');
             if (field === 'effortDays') return effortOf(item) ? String(effortOf(item)) : '';
             return String(item[field] ?? '').trim();
@@ -6365,6 +6435,7 @@
         function formFieldValue(field) {
             if (field === 'feedbackIds') return getCheckedFeedbackIds('edit-milestone-feedback-list').sort().join('|');
             if (field === 'people') return peopleKey(editPeople.owner, editPeople.team);
+            if (field === 'risk') { const m = document.getElementById('detail-item-risk')?.value || 'auto'; return `${m}|${m === 'auto' ? '' : (document.getElementById('edit-risk-note')?.value || '').trim()}`; }
             const value = document.getElementById(EDIT_FIELDS[field])?.value || '';
             if (field === 'inclusions') return value.split(',').map(s => s.trim()).filter(Boolean).join(', ');
             if (field === 'date' || field === 'status') return value;
@@ -6385,10 +6456,19 @@
                 if (!document.getElementById('edit-people-picker')?.classList.contains('hidden')) renderPeoplePicker();
                 return;
             }
+            if (field === 'risk') {
+                const [m, ...n] = riskValueOf(item).split('|');
+                document.getElementById('detail-item-risk').value = m;
+                document.getElementById('edit-risk-note').value = n.join('|');
+                document.getElementById('edit-risk-error')?.classList.add('hidden');
+                renderEditRisk();
+                return;
+            }
             const el = document.getElementById(EDIT_FIELDS[field]);
             if (el) el.value = field === 'status' ? (item.status || 'planned') : itemFieldValue(item, field);
         }
 
+        document.getElementById('detail-item-date')?.addEventListener('change', () => renderEditRisk());
         function setEditReadOnly(readOnly) {
             document.querySelectorAll('#edit-detail-form input, #edit-detail-form select, #edit-detail-form textarea, #edit-milestone-feedback-list input')
                 .forEach(el => { el.disabled = readOnly; });
@@ -6397,6 +6477,7 @@
             if (readOnly) { toggleFeedbackPicker(false); togglePeoplePicker(false); }
             renderFeedbackChips();
             renderEditPeople();
+            renderEditRisk();
         }
 
         // Related feedback in the Edit window: up to 2 chips, "+N", and the picker's checklist (saved with Save changes)
@@ -6597,6 +6678,8 @@
                 const item = activeRoadmap.items.find(i => i.id === id);
                 if (!item) return;
 
+                // 2.19.0: Flag at risk / Clear risk need a note
+                if (editRiskInvalid()) { document.getElementById('edit-risk-error')?.classList.remove('hidden'); document.getElementById('edit-risk-note')?.focus(); return; }
                 // Only the fields this user changed are written, so a colleague's edits to other fields are kept
                 const updates = {};
                 const changes = [];
@@ -6621,6 +6704,10 @@
                         updates.owner = editPeople.owner ? { email: editPeople.owner.email, name: clip(personOf(editPeople.owner).name, 200) } : null;
                         updates.team = editPeople.team.slice(0, TEAM_MAX).map(t => ({ email: t.email, name: clip(personOf(t).name, 200) }));
                         changes.push(...peopleChanges({ owner: item.owner, team: item.team }, editPeople));
+                    } else if (field === 'risk') {
+                        const [mode, ...n] = now.split('|'), [bMode, ...bn] = String(before || 'auto|').split('|');
+                        updates.risk = riskFieldsFor(mode, n.join('|'), formFieldValue('date'));
+                        changes.push({ f: 'risk', from: clip(riskLabel(bMode, bn.join('|')), 200), to: clip(riskLabel(mode, n.join('|')), 200) });
                     } else if (field === 'effortDays') {
                         updates.effortDays = now === '' ? null : Number(now);
                         changes.push({ f: field, from: before || '—', to: now || '—' });
@@ -7483,7 +7570,8 @@
             return { name: m.name || '', module: m.module || '', date: m.date || '', status: m.status || 'planned', inclusions: m.inclusions || [], description: m.description || '', feedbackIds: m.feedbackIds || [],
                 owner: m.owner || null, team: m.team || [],
                 ...(typeof m.rankKey === 'number' ? { rankKey: m.rankKey } : {}), ...(effortOf(m) ? { effortDays: effortOf(m) } : {}),
-                ...(m.stageId ? { stageId: m.stageId, stageHistory: m.stageHistory || [], skipped: m.skipped || [] } : {}) };
+                ...(m.stageId ? { stageId: m.stageId, stageHistory: m.stageHistory || [], skipped: m.skipped || [] } : {}),
+                ...(m.risk ? { risk: m.risk } : {}) };
         }
         function feedbackFields(f) {
             return { title: f.title || '', category: f.category || '', source: f.source || '', description: f.description || '' };
@@ -8137,6 +8225,7 @@
             sessionUnsubs.push(onSnapshot(wsRef('settings', 'sprints'), onSprintsSnapshot, err => console.warn('Sprint calendar unavailable:', err)));
             sessionUnsubs.push(onSnapshot(wsRef('settings', 'positions'), onPositionsSnapshot, err => console.warn('Positions unavailable:', err)));
             sessionUnsubs.push(onSnapshot(wsRef('settings', 'assistant'), onAssistantSnapshot, err => console.warn('Assistant settings unavailable:', err)));
+            sessionUnsubs.push(onSnapshot(wsRef('settings', 'dashboard'), onDashboardSettingsSnapshot, err => console.warn('Dashboard settings unavailable:', err)));
             watchForYou();
             sessionUnsubs.push(() => stopForYou());
             sessionUnsubs.push(onSnapshot(wsCollection('people'), onPeopleSnapshot, err => console.warn('People directory unavailable:', err)));
@@ -9025,7 +9114,7 @@
             return `<span class="status-cell flex flex-col gap-1 items-start w-full" title="${escapeHtml(full)}">
                 <span class="flex items-center gap-1.5 w-full text-xs font-medium text-slate-700"><span class="w-2 h-2 rounded-full shrink-0 ${STATUS_DOT[status]}" aria-hidden="true"></span><span class="status-text">${escapeHtml(STATUS_LABELS[status])}</span><span class="status-pct ml-auto font-semibold tabular-nums ${pct >= 100 ? 'text-emerald-600' : 'text-slate-700'}">${pct}%</span></span>
                 <span class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden" aria-hidden="true"><span class="block h-full rounded-full ${stageColor(id)[1]}" style="width:${pct}%"></span></span>
-                <span class="stage-line flex items-center gap-1 text-[11px] text-slate-500 min-w-0"><span class="w-1.5 h-1.5 rounded-full shrink-0 ${stageColor(id)[1]}" aria-hidden="true"></span><span class="truncate">${escapeHtml(stageText)}</span></span>
+                ${riskState(item).atRisk ? `<span class="stage-line risk-line flex items-center gap-1 text-[11px] min-w-0">${riskPillHtml(item)}<span class="truncate text-rose-700">${escapeHtml(riskState(item).reason)}</span></span>` : `<span class="stage-line flex items-center gap-1 text-[11px] text-slate-500 min-w-0"><span class="w-1.5 h-1.5 rounded-full shrink-0 ${stageColor(id)[1]}" aria-hidden="true"></span><span class="truncate">${escapeHtml(stageText)}</span></span>`}
                 <span class="sr-only">${escapeHtml(full)}</span>
                 ${overFlagHtml(roadmap, item)}
             </span>`;
@@ -10179,7 +10268,7 @@
                             </div>
                             <div class="text-[11px] text-slate-500 break-all">${escapeHtml(email)}</div>
                             <div class="sm:hidden text-[11px] text-slate-400">Active ${escapeHtml(formatRelativeTime(m.lastSeenAt))}</div>
-                            <div class="sm:hidden mt-1">${posSelect('')}</div>
+                            <div class="sm:hidden mt-1 flex items-center gap-1.5">${posSelect('')}${positionIsExec(dir?.positionId) ? execPillHtml() : ''}</div>
                         </td>
                         <td class="py-2.5 px-3">
                             <select aria-label="Role for ${escapeHtml(m.name || email)}" data-email="${escapeHtml(email)}" onchange="changeMemberRole(this)" ${isMe ? 'disabled title="Another admin must change your role"' : ''}
@@ -10187,7 +10276,7 @@
                                 ${['admin', 'editor', 'viewer', 'blocked'].map(r => `<option value="${r}" ${m.role === r ? 'selected' : ''}>${ROLE_LABELS[r]}</option>`).join('')}
                             </select>
                         </td>
-                        <td class="hidden sm:table-cell py-2.5 px-3">${posSelect('')}</td>
+                        <td class="hidden sm:table-cell py-2.5 px-3"><span class="inline-flex items-center gap-1.5">${posSelect('')}${positionIsExec(dir?.positionId) ? execPillHtml() : ''}</span></td>
                         <td class="hidden sm:table-cell py-2.5 px-3 text-[11px] text-slate-600 whitespace-nowrap" title="${escapeHtml(formatPHT(m.joinedAt))}">${escapeHtml(formatRelativeTime(m.joinedAt))}</td>
                         <td class="hidden sm:table-cell py-2.5 px-3 text-[11px] text-slate-600 whitespace-nowrap" title="${escapeHtml(formatPHT(m.lastSeenAt))}">${escapeHtml(formatRelativeTime(m.lastSeenAt))}</td>
                     </tr>`;
@@ -10449,6 +10538,234 @@
             // After this click is done, or the menu's "click outside closes it" handler would shut it again
             setTimeout(() => { openAccountMenu(); document.getElementById('email-notify-btn')?.focus(); }, 0);
         };
+        // =======================================================
+        // STAKEHOLDER DASHBOARD, PHASE 0 (2.19.0, specs/stakeholder-dashboard.md, design/dashboard-phase0.md)
+        // Risk flag + automatic overdue rule, quarter / year themes, Executive positions, Dashboard settings.
+        // =======================================================
+        let dashboardCfg = { landingForExecutives: true, landingForViewers: true, hiddenModules: [] };
+        function onDashboardSettingsSnapshot(snap) {
+            const d = snap.exists() ? snap.data() : {};
+            dashboardCfg = { landingForExecutives: d.landingForExecutives !== false, landingForViewers: d.landingForViewers !== false, hiddenModules: Array.isArray(d.hiddenModules) ? d.hiddenModules.map(String) : [] };
+        }
+        const isDoneStage = item => statusForStage(currentStageId(item)) === 'done';
+        // One answer everywhere: { atRisk, kind: 'done' | 'auto' | 'flagged' | 'cleared', reason, by }
+        function riskState(item) {
+            if (!item || isDoneStage(item)) return { atRisk: false, kind: 'done', reason: '' };
+            const r = item.risk || {};
+            const overdue = !!item.date && item.date < nowYm();
+            if (r.mode === 'flagged') return { atRisk: true, kind: 'flagged', reason: r.note || 'Flagged at risk', by: r.setBy || null };
+            if (r.mode === 'cleared' && (r.clearedForDate || '') === (item.date || '')) return { atRisk: false, kind: 'cleared', reason: r.note || '', by: r.setBy || null, overdue };
+            return overdue ? { atRisk: true, kind: 'auto', reason: `Past target month (${formatMonthYear(item.date)})` } : { atRisk: false, kind: 'auto', reason: '' };
+        }
+        // The rose pill: always the words, so colour is never the only signal (design R-2)
+        function riskPillHtml(item, rs = riskState(item)) {
+            if (!rs.atRisk) return '';
+            const title = rs.kind === 'flagged' ? `At risk: ${rs.reason}${rs.by?.email ? ` (flagged by ${liveName(rs.by)})` : ''}` : `At risk: ${rs.reason}`;
+            return `<span class="risk-pill inline-flex items-center gap-0.5 h-4 leading-none px-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold whitespace-nowrap shrink-0" title="${escapeHtml(title)}"><span aria-hidden="true">🚩</span><span class="risk-word">At risk</span><span class="sr-only">: ${escapeHtml(rs.reason)}</span></span>`;
+        }
+        const riskLabel = (mode, note) => mode === 'flagged' ? `Flagged at risk: ${note}` : mode === 'cleared' ? `Risk cleared: ${note}` : 'Automatic';
+        function riskValueOf(item) {
+            const r = item?.risk || {};
+            const mode = r.mode === 'flagged' || (r.mode === 'cleared' && (r.clearedForDate || '') === (item?.date || '')) ? r.mode : 'auto';
+            return `${mode}|${mode === 'auto' ? '' : (r.note || '')}`;
+        }
+        function riskFieldsFor(mode, note, date) {
+            const at = useCloudPersistence ? serverTimestamp() : new Date().toISOString();
+            return { mode, note: mode === 'auto' ? '' : clip(note, 140), clearedForDate: mode === 'cleared' ? (date || '') : null, setAt: at, setBy: actor() };
+        }
+
+        // ---- Edit window: the Risk field (R-1) ----
+        window.setEditRisk = function(mode) {
+            if (!canEditActive()) return;
+            const hidden = document.getElementById('detail-item-risk');
+            if (!hidden || document.getElementById('edit-risk-field')?.dataset.done === '1') return;
+            hidden.value = mode;
+            renderEditRisk();
+            if (mode !== 'auto') setTimeout(() => document.getElementById('edit-risk-note')?.focus(), 0);
+        };
+        function renderEditRisk() {
+            const field = document.getElementById('edit-risk-field');
+            if (!field) return;
+            const roadmap = getActiveRoadmap();
+            const item = roadmap?.items?.find(i => i.id === document.getElementById('detail-item-id')?.value);
+            const mode = document.getElementById('detail-item-risk')?.value || 'auto';
+            const note = document.getElementById('edit-risk-note')?.value || '';
+            const date = formFieldValue('date');
+            const done = item ? isDoneStage(item) : false;
+            field.dataset.done = done ? '1' : '';
+            const ro = !canEditActive() || done;
+            const sel = document.getElementById('edit-risk-select');
+            if (sel) { sel.value = mode; sel.disabled = ro; }
+            const probe = item ? { ...item, date, risk: mode === 'auto' ? null : { mode, note, clearedForDate: mode === 'cleared' ? date : null, setBy: actor() } } : null;
+            const rs = probe ? riskState(probe) : { atRisk: false, kind: 'auto' };
+            const state = document.getElementById('edit-risk-state');
+            const full = done ? 'Done deliverables are never at risk.'
+                : mode === 'auto' ? `Automatic: currently ${rs.atRisk ? 'At risk · ' + rs.reason : 'On track'}`
+                : mode === 'flagged' ? 'Flagged at risk until you clear it or it is done'
+                : `Not at risk while the target is ${date ? formatMonthYear(date) : 'not set'} (back to Automatic if the month changes)`;
+            if (state) { state.title = full; state.innerHTML = done ? '<span class="text-slate-500">· never at risk (done)</span>' : rs.atRisk ? riskPillHtml(probe, rs) : mode === 'cleared' ? '<span class="text-slate-500">· cleared</span>' : '<span class="text-slate-500">· on track</span>'; }
+            if (sel) sel.title = full;
+            const wrap = document.getElementById('edit-risk-note-wrap');
+            wrap?.classList.toggle('hidden', mode === 'auto' || done);
+            const label = document.getElementById('edit-risk-note-label');
+            if (label) label.textContent = mode === 'cleared' ? 'Why is it not at risk?' : 'Why is it at risk?';
+            const count = document.getElementById('edit-risk-note-count');
+            if (count) count.textContent = `${note.length}/140`;
+        }
+        // Inline handlers (oninput / onchange) run in the global scope
+        window.renderEditRisk = renderEditRisk;
+        window.renderPositionsRows = renderPositionsRows;   // also fixes 2.17.0: renaming a position refreshes the duplicate check
+        const editRiskInvalid = () => { const v = formFieldValue('risk'); const [mode, ...n] = v.split('|'); return mode !== 'auto' && !n.join('|').trim(); };
+
+        // ---- Details window: risk line + quick change (Editors) ----
+        let detailRiskOpen = false;
+        function renderDetailRisk(item) {
+            const box = document.getElementById('modal-risk');
+            if (!box || !item) return;
+            const rs = riskState(item);
+            const canChange = canEditActive() && !isDoneStage(item);
+            const [mode] = riskValueOf(item).split('|');
+            const line = rs.atRisk ? `${riskPillHtml(item, rs)} <span class="text-rose-800">${escapeHtml(rs.reason)}</span>${rs.kind === 'flagged' && rs.by?.email ? ` <span class="text-slate-500">· flagged by ${escapeHtml(liveName(rs.by))}</span>` : ''}`
+                : rs.kind === 'cleared' ? `<span class="text-slate-600">Risk cleared: ${escapeHtml(rs.reason)}</span>` : '';
+            if (!line && !canChange) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+            box.classList.remove('hidden');
+            box.innerHTML = `<div class="flex flex-wrap items-center gap-1.5 text-xs">${line || '<span class="text-slate-500">Not at risk</span>'}${canChange ? `<button type="button" onclick="toggleDetailRisk()" class="ml-1 text-[11px] font-semibold text-brand-700 hover:underline">${detailRiskOpen ? 'Close' : 'Change risk'}</button>` : ''}</div>
+                ${canChange && detailRiskOpen ? `<div class="mt-2 p-2.5 rounded-xl border border-slate-200 bg-white space-y-2">
+                    <div role="radiogroup" aria-label="Risk" class="inline-flex rounded-lg border border-slate-200 overflow-hidden">${[['auto', 'Automatic'], ['flagged', '🚩 Flag at risk'], ['cleared', 'Clear risk']].map(([m, l]) => `<button type="button" role="radio" aria-checked="${m === (box.dataset.mode || mode)}" onclick="pickDetailRisk('${m}')" class="px-2.5 py-1 text-[11px] font-semibold ${m === (box.dataset.mode || mode) ? 'bg-brand-600 text-white' : 'bg-white text-slate-600'} ${m !== 'auto' ? 'border-l border-slate-200' : ''}">${l}</button>`).join('')}</div>
+                    ${(box.dataset.mode || mode) !== 'auto' ? `<input id="detail-risk-note" maxlength="140" placeholder="${(box.dataset.mode || mode) === 'cleared' ? 'Why is it not at risk?' : 'Why is it at risk?'}" value="${escapeHtml(item.risk?.mode === (box.dataset.mode || mode) ? item.risk.note || '' : '')}" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg">` : ''}
+                    <div class="flex gap-2"><button type="button" onclick="saveDetailRisk()" class="ctl ctl-primary">Save</button><button type="button" onclick="toggleDetailRisk()" class="ctl ctl-quiet">Cancel</button><span id="detail-risk-error" class="hidden self-center text-[11px] font-semibold text-rose-600">A short note is required.</span></div>
+                </div>` : ''}`;
+        }
+        const detailItem = () => getActiveRoadmap()?.items?.find(i => i.id === detailItemId) || null;
+        window.toggleDetailRisk = function() { detailRiskOpen = !detailRiskOpen; const box = document.getElementById('modal-risk'); if (box) delete box.dataset.mode; renderDetailRisk(detailItem()); };
+        window.pickDetailRisk = function(m) { const box = document.getElementById('modal-risk'); if (box) box.dataset.mode = m; renderDetailRisk(detailItem()); };
+        window.saveDetailRisk = async function() {
+            const item = detailItem(), roadmap = getActiveRoadmap(), box = document.getElementById('modal-risk');
+            if (!item || !roadmap || !canEditActive()) return;
+            const mode = box?.dataset.mode || riskValueOf(item).split('|')[0];
+            const note = (document.getElementById('detail-risk-note')?.value || '').trim();
+            if (mode !== 'auto' && !note) { document.getElementById('detail-risk-error')?.classList.remove('hidden'); return; }
+            const before = riskValueOf(item);
+            if (before === `${mode}|${mode === 'auto' ? '' : note}`) { detailRiskOpen = false; renderDetailRisk(item); return; }
+            const [bMode, ...bNote] = before.split('|');
+            const ok = await updateMilestone(roadmap, item, { risk: riskFieldsFor(mode, note, item.date) }, [{ f: 'risk', from: clip(riskLabel(bMode, bNote.join('|')), 200), to: clip(riskLabel(mode, note), 200) }]);
+            if (ok) { detailRiskOpen = false; showSaveStatus('info', mode === 'flagged' ? 'Flagged at risk' : mode === 'cleared' ? 'Risk cleared' : 'Risk set to Automatic'); renderDetailRisk(roadmap.items.find(i => i.id === item.id) || item); }
+        };
+
+        // ---- Themes (T-1, T-2): roadmaps/{id}.themes = { "2026": {title, note}, "2026-Q4": {title, note} } ----
+        function themeLineHtml(roadmap, key, kind) {
+            if (!roadmap) return '';
+            const th = roadmap.themes?.[key];
+            const editable = canEditActive();
+            const label = kind === 'year' ? `${key} objective` : `Q${key.slice(6)} ${key.slice(0, 4)} theme`;
+            if (th?.title) {
+                const full = th.note ? `${th.title} · ${th.note}` : th.title;
+                return `<div class="theme-line flex items-start gap-1 px-3 pb-2 -mt-0.5 pl-8 text-xs min-w-0" data-theme-key="${escapeHtml(key)}">${kind === 'year' ? '<span class="shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-px">Year objective</span>' : ''}<span aria-hidden="true">🎯</span>
+                    <span class="min-w-0 truncate max-sm:whitespace-normal max-sm:line-clamp-2" title="${escapeHtml(full)}"><b class="theme-title text-slate-800">${escapeHtml(th.title)}</b>${th.note ? `<span class="theme-note text-[11px] text-slate-500"> · ${escapeHtml(th.note)}</span>` : ''}</span>
+                    ${editable ? `<button type="button" onclick="openThemeEditor('${escapeHtml(key)}')" aria-label="Edit ${escapeHtml(label)}" title="Edit ${escapeHtml(label)}" class="theme-edit shrink-0 px-1 text-slate-400 hover:text-brand-700"><i class="ph ph-pencil-simple" aria-hidden="true"></i></button>` : ''}</div>`;
+            }
+            return editable ? `<div class="theme-line px-3 pb-2 -mt-0.5 pl-8"><button type="button" onclick="openThemeEditor('${escapeHtml(key)}')" class="theme-add text-[11px] font-semibold text-slate-400 hover:text-brand-700">+ Add ${kind === 'year' ? 'year objective' : 'theme'}</button></div>` : '';
+        }
+        let themeEditKey = null;
+        window.openThemeEditor = function(key) {
+            const roadmap = getActiveRoadmap();
+            if (!roadmap || !canEditActive()) return;
+            themeEditKey = key;
+            const th = roadmap.themes?.[key] || {};
+            document.getElementById('theme-modal-title').textContent = /^\d{4}$/.test(key) ? `${key} objective` : `Q${key.slice(6)} ${key.slice(0, 4)} theme`;
+            document.getElementById('theme-title').value = th.title || '';
+            document.getElementById('theme-note').value = th.note || '';
+            document.getElementById('theme-remove').classList.toggle('hidden', !th.title);
+            document.getElementById('theme-error').classList.add('hidden');
+            themeCounts();
+            document.getElementById('theme-modal').classList.remove('hidden');
+        };
+        window.themeCounts = function() {
+            document.getElementById('theme-title-count').textContent = `${document.getElementById('theme-title').value.length}/120`;
+            document.getElementById('theme-note-count').textContent = `${document.getElementById('theme-note').value.length}/280`;
+        };
+        window.closeThemeEditor = function() { document.getElementById('theme-modal')?.classList.add('hidden'); themeEditKey = null; };
+        async function writeTheme(next, change) {
+            const roadmap = getActiveRoadmap();
+            if (!roadmap) return false;
+            const entry = auditEntry(roadmap, 'roadmap.updated', { type: 'roadmap', id: roadmap.id, label: roadmap.title }, [change]);
+            if (!useCloudPersistence) { roadmap.themes = next; logDemo(entry); updateUI(); return true; }
+            const aid = newId('a');
+            return commitBatch(batch => {
+                batch.update(wsRef('roadmaps', roadmap.id), { themes: next, ...stamp(aid) });
+                batch.set(auditRef(aid), entry);
+            }, 'save the theme');
+        }
+        window.saveTheme = async function() {
+            const roadmap = getActiveRoadmap(), key = themeEditKey;
+            if (!roadmap || !key || !canEditActive()) return;
+            const title = document.getElementById('theme-title').value.trim(), note = document.getElementById('theme-note').value.trim();
+            if (!title) { const e = document.getElementById('theme-error'); e.textContent = 'A theme needs a title (or use Remove theme).'; e.classList.remove('hidden'); return; }
+            const before = roadmap.themes?.[key];
+            closeThemeEditor();
+            if (before && before.title === title && (before.note || '') === note) return;
+            const next = { ...(roadmap.themes || {}), [key]: { title: clip(title, 120), note: clip(note, 280) } };
+            const ok = await writeTheme(next, { f: 'theme', key, from: clip(before?.title || '—', 120), to: clip(title, 120) });
+            if (ok) showSaveStatus('info', 'Theme saved');
+        };
+        window.removeTheme = async function() {
+            const roadmap = getActiveRoadmap(), key = themeEditKey;
+            if (!roadmap || !key || !roadmap.themes?.[key]) return;
+            const before = roadmap.themes[key];
+            if (!(await confirmAction({ title: 'Remove theme', confirmLabel: 'Remove', messageHtml: `Remove the theme <strong>${escapeHtml(before.title)}</strong>?` }))) return;
+            closeThemeEditor();
+            const next = { ...roadmap.themes };
+            delete next[key];
+            await writeTheme(next, { f: 'theme', key, from: clip(before.title, 120), to: '—' });
+        };
+
+        // ---- Executive positions (D-6) ----
+        const positionIsExec = id => !!(id && positionsList.find(p => p.id === id)?.executive);
+        const execPillHtml = () => '<span class="exec-pill inline-flex items-center px-1.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-bold whitespace-nowrap">Executive</span>';
+        window.setPositionExec = function(i, on) { if (positionsDraft[i]) positionsDraft[i].executive = !!on; };
+
+        // ---- Dashboard settings (Admins, S-1) ----
+        let dashSettingsDraft = null;
+        window.openDashboardSettings = function() {
+            if (!isAdmin()) return;
+            closeAccountMenu();
+            const mods = new Set();
+            roadmaps.filter(r => !r.deletedAt && !r.isPreview).forEach(r => (r.items || []).forEach(i => { if (i.module) mods.add(i.module); }));
+            dashboardCfg.hiddenModules.forEach(m => mods.add(m));
+            dashSettingsDraft = { ...dashboardCfg, hiddenModules: [...dashboardCfg.hiddenModules], modules: [...mods].sort(annualCollator.compare), q: '' };
+            renderDashboardSettings();
+            document.getElementById('dashboard-settings-modal').classList.remove('hidden');
+        };
+        window.closeDashboardSettings = function() { document.getElementById('dashboard-settings-modal')?.classList.add('hidden'); };
+        function renderDashboardSettings() {
+            const d = dashSettingsDraft;
+            if (!d) return;
+            document.getElementById('dash-land-exec').setAttribute('aria-checked', String(d.landingForExecutives));
+            document.getElementById('dash-land-viewers').setAttribute('aria-checked', String(d.landingForViewers));
+            document.getElementById('dash-mod-search-wrap').classList.toggle('hidden', d.modules.length <= 10);
+            const q = d.q.toLowerCase();
+            document.getElementById('dash-modules').innerHTML = d.modules.length ? d.modules.filter(m => !q || m.toLowerCase().includes(q)).map(m => `<label class="flex items-center gap-2 px-3 py-1.5 text-xs"><input type="checkbox" data-module="${escapeHtml(m)}" ${d.hiddenModules.includes(m) ? 'checked' : ''} onchange="toggleDashModule(this.dataset.module, this.checked)"> ${escapeHtml(m)}</label>`).join('') : '<p class="px-3 py-3 text-xs text-slate-500 italic">No modules yet.</p>';
+        }
+        window.toggleDashSwitch = function(which) { if (!dashSettingsDraft) return; dashSettingsDraft[which] = !dashSettingsDraft[which]; renderDashboardSettings(); };
+        window.toggleDashModule = function(m, on) { const h = dashSettingsDraft.hiddenModules; if (on && !h.includes(m)) h.push(m); if (!on) dashSettingsDraft.hiddenModules = h.filter(x => x !== m); };
+        window.filterDashModules = function(v) { dashSettingsDraft.q = v; renderDashboardSettings(); };
+        window.saveDashboardSettings = async function() {
+            const d = dashSettingsDraft;
+            if (!d || !isAdmin()) return;
+            const next = { landingForExecutives: d.landingForExecutives, landingForViewers: d.landingForViewers, hiddenModules: [...d.hiddenModules].sort().slice(0, 100).map(m => clip(m, 60)) };
+            const changes = [];
+            if (next.landingForExecutives !== dashboardCfg.landingForExecutives) changes.push({ f: 'dashboard.landingForExecutives', to: String(next.landingForExecutives) });
+            if (next.landingForViewers !== dashboardCfg.landingForViewers) changes.push({ f: 'dashboard.landingForViewers', to: String(next.landingForViewers) });
+            if (JSON.stringify(next.hiddenModules) !== JSON.stringify([...dashboardCfg.hiddenModules].sort())) changes.push({ f: 'dashboard.hiddenModules', to: clip(next.hiddenModules.join(', ') || '—', 200) });
+            closeDashboardSettings();
+            if (!changes.length) return;
+            const entry = auditEntry(null, 'workspace.dashboard_changed', { type: 'workspace', id: 'dashboard', label: 'Dashboard' }, changes);
+            if (!useCloudPersistence) { dashboardCfg = next; logDemo(entry); return; }
+            const aid = newId('a');
+            const ok = await commitBatch(batch => { batch.set(wsRef('settings', 'dashboard'), { ...next, ...stamp(aid) }); batch.set(auditRef(aid), entry); }, 'save the Dashboard settings');
+            if (ok) showSaveStatus('info', 'Dashboard settings saved');
+        };
+
         // =======================================================
         // ASK MAPIT (2.18.0, specs/ai-assistant.md, design/ai-assistant.md)
         // The page never holds an AI key: questions go to the relay (EMAIL_RELAY_URL), which checks the sign-in and role,
@@ -10765,7 +11082,7 @@
         // =======================================================
         function positionLabel(id) { return id ? positionsList.find(p => p.id === id)?.label || '' : ''; }
         function onPositionsSnapshot(snap) {
-            positionsList = ((snap.exists() ? snap.data()?.positions : null) || []).filter(p => p?.id && p?.label).map(p => ({ id: String(p.id), label: String(p.label) }));
+            positionsList = ((snap.exists() ? snap.data()?.positions : null) || []).filter(p => p?.id && p?.label).map(p => ({ id: String(p.id), label: String(p.label), executive: p.executive === true }));
             refreshMeUI();
             scheduleRender();
             if (!document.getElementById('profile-modal')?.classList.contains('hidden')) renderProfileForm();
@@ -10806,7 +11123,7 @@
         function profileShown() {
             const d = profileDraft;
             const photo = d.photoMode === 'upload' && d.photo ? d.photo : d.photoMode === 'none' ? '' : d.googlePhoto;
-            return { email: myEmail(), name: d.nickname.trim() || d.fullName, fullName: d.fullName, nickname: d.nickname.trim(), position: positionLabel(d.positionId), photoURL: photo };
+            return { email: myEmail(), name: d.nickname.trim() || d.fullName, fullName: d.fullName, nickname: d.nickname.trim(), position: positionLabel(d.positionId), executive: positionIsExec(d.positionId), photoURL: photo };
         }
         function renderProfileForm() {
             const d = profileDraft;
@@ -10846,7 +11163,7 @@
             document.getElementById('profile-fullname').textContent = d.fullName;
             document.getElementById('profile-email').textContent = myEmail();
             const prev = document.getElementById('profile-preview');
-            if (prev) prev.innerHTML = `${profileAvatarHtml(p, 28)}<span class="text-xs"><b class="text-slate-900">${escapeHtml(p.name)}</b>${p.position ? ` <span class="text-slate-500">· ${escapeHtml(p.position)}</span>` : ''}</span>`;
+            if (prev) prev.innerHTML = `${profileAvatarHtml(p, 28)}<span class="text-xs"><b class="text-slate-900">${escapeHtml(p.name)}</b>${p.position ? ` <span class="text-slate-500">· ${escapeHtml(p.position)}</span>` : ''}${positionIsExec(profileDraft.positionId) ? ' ' + execPillHtml() : ''}</span>`;
             const hov = document.getElementById('profile-preview-hover');
             if (hov) hov.textContent = `${personLabel(p)} · Owner`;
             const changed = ['nickname', 'positionId', 'photoMode', 'photo'].some(k => (k === 'nickname' ? d.nickname.trim() : d[k]) !== profileOriginal[k]);
@@ -10942,6 +11259,7 @@
                 const n = positionUsers(p.id), bad = !p.label.trim() || dup.has(p.label.trim().toLowerCase());
                 return `<div class="position-row flex items-center gap-2" data-position-id="${escapeHtml(p.id)}">
                     <input type="text" maxlength="60" value="${escapeHtml(p.label)}" aria-label="Position ${i + 1}" oninput="setPositionLabel(${i}, this.value)" onchange="renderPositionsRows()" class="flex-1 min-w-0 px-2.5 py-1.5 border ${bad ? 'border-rose-400' : 'border-slate-200'} rounded-lg focus:border-brand-500 outline-none">
+                    <label class="shrink-0 flex items-center gap-1 text-[11px] font-semibold ${p.executive ? 'text-indigo-700' : 'text-slate-500'}" title="People with an Executive position land on the Dashboard and see it first"><input type="checkbox" class="position-exec" ${p.executive ? 'checked' : ''} onchange="setPositionExec(${i}, this.checked); renderPositionsRows()"><span aria-hidden="true">👔</span><span class="max-sm:sr-only">Executive</span></label>
                     <span class="w-16 text-right text-[11px] ${bad ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${bad ? (p.label.trim() ? 'Duplicate' : 'Empty') : pluralize(n, 'person', 'people')}</span>
                     <button type="button" onclick="movePosition(${i}, -1)" ${i ? '' : 'disabled'} aria-label="Move up" class="px-1 text-slate-500 hover:text-slate-800 disabled:opacity-30">↑</button>
                     <button type="button" onclick="movePosition(${i}, 1)" ${i < positionsDraft.length - 1 ? '' : 'disabled'} aria-label="Move down" class="px-1 text-slate-500 hover:text-slate-800 disabled:opacity-30">↓</button>
@@ -10958,7 +11276,7 @@
             if (!isAdmin()) return;
             const err = document.getElementById('positions-error');
             const fail = m => { err.textContent = m; err.classList.remove('hidden'); renderPositionsRows(); };
-            const next = positionsDraft.map(p => ({ id: p.id, label: clip(p.label.trim(), 60) }));
+            const next = positionsDraft.map(p => ({ id: p.id, label: clip(p.label.trim(), 60), executive: !!p.executive }));
             if (next.some(p => !p.label)) return fail('Every position needs a name (or remove the empty one).');
             const keys = next.map(p => p.label.toLowerCase());
             if (keys.some((k, i) => keys.indexOf(k) !== i)) return fail('Two positions have the same name.');
@@ -10969,9 +11287,10 @@
                 messageHtml: inUse.map(p => `<strong>${escapeHtml(p.label)}</strong> is used by ${pluralize(positionUsers(p.id), 'person', 'people')}.`).join('<br>') + ' They\'ll show no position until they pick another, or an Admin sets one.' }))) return;
             const before = new Map(positionsList.map(p => [p.id, p.label]));
             const added = next.filter(p => !before.has(p.id)).length, renamed = next.filter(p => before.has(p.id) && before.get(p.id) !== p.label).length;
+            const tagged = next.filter(p => before.has(p.id) && positionIsExec(p.id) !== p.executive).length + next.filter(p => !before.has(p.id) && p.executive).length;
             const moved = JSON.stringify(next.filter(p => before.has(p.id)).map(p => p.id)) !== JSON.stringify(positionsList.filter(p => next.some(n => n.id === p.id)).map(p => p.id));
             closePositionsWindow();
-            const summary = [added && `${added} added`, renamed && `${renamed} renamed`, removed.length && `${removed.length} removed`, moved && 'reordered'].filter(Boolean).join(', ');
+            const summary = [added && `${added} added`, renamed && `${renamed} renamed`, removed.length && `${removed.length} removed`, moved && 'reordered', tagged && `${tagged} Executive ${tagged === 1 ? 'tag' : 'tags'} changed`].filter(Boolean).join(', ');
             if (!summary) return;
             const entry = auditEntry(null, 'workspace.positions_changed', { type: 'workspace', id: 'positions', label: 'Positions' }, [{ f: 'positions', to: summary }]);
             if (!useCloudPersistence) { positionsList = next; logDemo(entry); scheduleRender(); return; }
