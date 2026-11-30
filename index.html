@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.19.0" data-released="2026-11-30">
+    <meta name="mapit-version" content="2.20.0" data-released="2026-11-30">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -239,6 +239,50 @@
         #feedback-table.fb-panel-open.fb-tight .fb-col-rel { display: none; }
         #feedback-table.fb-panel-open .feedback-title,
         #feedback-table.fb-panel-open .feedback-desc { max-width: 13rem; }
+        /* 2.20.0 Stakeholder Dashboard (design/dashboard-phase1.md W-layout): one column on phones in the spec's order,
+           two columns from 768 px, the 12-column wireframe grid from 1280 px and in print */
+        .dash-grid { display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); padding-bottom: .5rem; }
+        .dash-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1rem; min-width: 0; }
+        .dash-card h2 { font-size: .8rem; font-weight: 800; color: #0f172a; margin-bottom: .5rem; display: flex; align-items: center; gap: .375rem; }
+        .dash-row { display: flex; align-items: center; gap: .5rem; width: 100%; text-align: left; padding: .35rem .25rem; border-radius: .5rem; font-size: .75rem; min-width: 0; }
+        button.dash-row:hover, button.dash-row:focus-visible { background: #f8fafc; outline: none; }
+        .dash-tiles { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .dash-tiles .dash-tile-ns { grid-column: 1 / -1; }
+        .dash-quarters { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .dash-print-footer { display: none; }
+        @media (max-width: 359px) { .dash-mod .dash-mod-done { display: none; } }   /* 320 px: the % and bar stay */
+        @media (max-width: 767px) {
+            .dash-strip { order: 0; } .dash-w1 { order: 1; } .dash-w2 { order: 2; } .dash-w5 { order: 3; } .dash-w3 { order: 4; } .dash-w6 { order: 5; } .dash-w7 { order: 6; } .dash-w4 { order: 7; }
+        }
+        @media (min-width: 768px) {
+            .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .dash-strip, .dash-w1, .dash-w2, .dash-w3, .dash-w5, .dash-w4 { grid-column: 1 / -1; }
+            .dash-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .75rem; }
+            .dash-tiles .dash-tile-ns { grid-column: auto; }
+        }
+        @media (min-width: 1280px) {
+            .dash-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+            .dash-w3 { grid-column: span 7; } .dash-w5 { grid-column: span 5; } .dash-w6, .dash-w7 { grid-column: span 6; }
+            .dash-quarters { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+        }
+        /* PR: A4 landscape, one page for up to 8 modules; tabs, buttons and the drawer are hidden */
+        @media print {
+            @page { size: A4 landscape; margin: 10mm; }
+            body.view-dashboard { background: #fff !important; height: auto !important; overflow: visible !important; }
+            body.view-dashboard #main-app-header, body.view-dashboard #roadmaps-bar, body.view-dashboard #mobile-nav,
+            body.view-dashboard #workspace-notices, body.view-dashboard .dash-noprint, body.view-dashboard #save-status { display: none !important; }
+            body.view-dashboard main, body.view-dashboard #dashboard-view { overflow: visible !important; height: auto !important; padding: 0 !important; max-width: none !important; }
+            body.view-dashboard .dash-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; }
+            body.view-dashboard .dash-strip, body.view-dashboard .dash-w1, body.view-dashboard .dash-w2, body.view-dashboard .dash-w4 { grid-column: 1 / -1; order: 0; }
+            body.view-dashboard .dash-w3 { grid-column: span 7; order: 0; } body.view-dashboard .dash-w5 { grid-column: span 5; order: 0; }
+            body.view-dashboard .dash-w6, body.view-dashboard .dash-w7 { grid-column: span 6; order: 0; }
+            body.view-dashboard .dash-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+            body.view-dashboard .dash-tiles .dash-tile-ns { grid-column: auto; }
+            body.view-dashboard .dash-quarters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+            body.view-dashboard .dash-card { padding: .6rem .75rem; break-inside: avoid; }
+            body.view-dashboard .dash-print-footer { display: block; margin-top: 6px; text-align: center; font-size: 9px; color: #94a3b8; }
+            * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen sm:h-screen flex flex-col sm:overflow-hidden">
@@ -330,6 +374,10 @@
             <button id="nav-feedback" onclick="switchView('feedback')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all">
                 <i class="ph ph-chat-centered-text text-sm"></i> Feedback
                 <span id="nav-feedback-count" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700 font-bold ml-0.5">0</span>
+            </button>
+            <!-- 2.20.0 Dashboard (design/dashboard-phase1.md N-1): first for Executives and Viewers (CSS order) -->
+            <button id="nav-dashboard" onclick="switchView('dashboard')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all">
+                <i class="ph ph-squares-four text-sm"></i> Dashboard
             </button>
         </nav>
 
@@ -585,6 +633,14 @@
         </div>
 
         <!-- ======================================================= -->
+        <!-- VIEW 4: STAKEHOLDER DASHBOARD (2.20.0, design/dashboard-phase1.md) -->
+        <!-- ======================================================= -->
+        <div id="dashboard-view" class="hidden max-w-6xl mx-auto w-full sm:flex-1 sm:min-h-0 sm:overflow-y-auto custom-scrollbar flex-col">
+            <div id="dashboard-body" class="dash-grid"></div>
+            <p id="dash-print-footer" class="dash-print-footer"></p>
+        </div>
+
+        <!-- ======================================================= -->
         <!-- VIEW 3: FEEDBACK & SUGGESTIONS                         -->
         <!-- ======================================================= -->
         <div id="feedback-view" class="hidden max-w-6xl mx-auto w-full sm:flex-1 sm:min-h-0 sm:overflow-hidden flex-col gap-4">
@@ -748,7 +804,7 @@
     <div id="filter-scrim" class="hidden sm:hidden fixed inset-0 z-[59] bg-slate-900/30" onclick="closeFilterSheet()"></div>
 
     <!-- Phone bottom tab bar (below sm; hidden until authenticated) -->
-    <nav id="mobile-nav" aria-label="Main" class="hidden grid grid-cols-3 sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-[0_-1px_3px_rgba(0,0,0,0.04)]">
+    <nav id="mobile-nav" aria-label="Main" class="hidden grid grid-cols-4 sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-[0_-1px_3px_rgba(0,0,0,0.04)]">
         <button id="mob-nav-roadmap" onclick="switchView('roadmap')" class="flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold text-brand-700">
             <i class="ph ph-tree-structure text-lg"></i> Roadmap
         </button>
@@ -758,7 +814,18 @@
         <button id="mob-nav-feedback" onclick="switchView('feedback')" class="flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold text-slate-500">
             <span class="relative"><i class="ph ph-chat-centered-text text-lg"></i><span id="mob-nav-feedback-count" class="absolute -top-1 -right-3 px-1 rounded-full text-[9px] bg-slate-200 text-slate-700 font-bold">0</span></span> Feedback
         </button>
+        <button id="mob-nav-dashboard" onclick="switchView('dashboard')" class="flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold text-slate-500">
+            <i class="ph ph-squares-four text-lg"></i> Dashboard
+        </button>
     </nav>
+
+    <!-- 2.20.0 Dashboard summary drawer (design DR): read-only; a right panel, a bottom sheet on phones -->
+    <div id="dash-drawer" class="hidden fixed inset-0 z-[70] dash-noprint">
+        <div class="absolute inset-0 bg-slate-900/25" onclick="closeDashDrawer()"></div>
+        <aside id="dash-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="dash-drawer-title" class="hidden absolute bg-white shadow-2xl border-slate-200 flex flex-col max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[85vh] max-sm:rounded-t-2xl max-sm:border-t sm:top-0 sm:right-0 sm:h-full sm:w-[380px] sm:border-l">
+            <div id="dash-drawer-body" class="p-5 overflow-y-auto custom-scrollbar"></div>
+        </aside>
+    </div>
 
     <!-- ======================================================= -->
     <!-- MODALS SECTION                                          -->
@@ -1769,6 +1836,7 @@
         const activityView = document.getElementById('activity-view');
         const editorView = document.getElementById('editor-view');
         const feedbackView = document.getElementById('feedback-view');
+        const dashboardView = document.getElementById('dashboard-view');
 
         const navRoadmap = document.getElementById('nav-roadmap');
         const navEditor = document.getElementById('nav-editor');
@@ -1845,18 +1913,22 @@
             // The old Sprints tab is now the Roadmap's Sprint view (D-5)
             if (viewName === 'sprints') { switchView('roadmap'); setPerspective('sprint'); return; }
             closeActivityPanel(true, false);
+            if (currentView === 'dashboard' && viewName !== 'dashboard') leaveDashboard();
             currentView = viewName;
             if (viewName !== 'feedback') closeFeedbackPanel(false);
             if (roadmapView) roadmapView.classList.add('hidden');
             if (editorView) editorView.classList.add('hidden');
             if (feedbackView) feedbackView.classList.add('hidden');
+            if (dashboardView) { dashboardView.classList.add('hidden'); dashboardView.classList.remove('flex'); }
+            document.body.classList.toggle('view-dashboard', viewName === 'dashboard');
             if (viewName !== 'roadmap') stopSprintBoard();
             closeFilterSheet(false);
 
             const navButtons = [
                 { el: navRoadmap, id: 'roadmap' },
                 { el: navEditor, id: 'editor' },
-                { el: navFeedback, id: 'feedback' }
+                { el: navFeedback, id: 'feedback' },
+                { el: document.getElementById('nav-dashboard'), id: 'dashboard' }
             ];
 
             navButtons.forEach(item => {
@@ -1870,7 +1942,7 @@
                 else item.el.removeAttribute('aria-current');
             });
 
-            ['roadmap', 'editor', 'feedback'].forEach(id => {
+            ['roadmap', 'editor', 'feedback', 'dashboard'].forEach(id => {
                 const mobBtn = document.getElementById('mob-nav-' + id);
                 if (!mobBtn) return;
                 mobBtn.classList.toggle('text-brand-700', id === viewName);
@@ -1914,6 +1986,10 @@
                     populateFeedbackCategoryOptions(active.feedback || []);
                     renderFeedbackTable();
                 }
+            } else if (viewName === 'dashboard') {
+                dashboardView?.classList.remove('hidden');
+                dashboardView?.classList.add('flex');
+                enterDashboard();
             }
             if (!getActiveRoadmap()) renderWorkspaceEmpty();
         };
@@ -2240,8 +2316,10 @@
             if (mobFeedbackCount) mobFeedbackCount.textContent = feedbackCount;
             if (feedbackTotalBadge && !feedbackTotalBadge.dataset.filtered) feedbackTotalBadge.textContent = `${feedbackCount} feedback`;
 
+            maybeLandOnDashboard();
             if (!activeRoadmap) {
                 renderWorkspaceEmpty();
+                if (currentView === 'dashboard') renderDashboard(true);
                 if (pendingFeedbackLink) setTimeout(tryOpenFeedbackLink, 0);
                 if (pendingItemLink) setTimeout(tryOpenItemLink, 0);
                 return;
@@ -2258,6 +2336,8 @@
             } else if (!feedbackView.classList.contains('hidden')) {
                 populateFeedbackCategoryOptions(activeRoadmap.feedback || []);
                 renderFeedbackTable();
+            } else if (currentView === 'dashboard') {
+                renderDashboard(true);
             }
             syncActivity();
             renderPersonFilters();
@@ -2280,6 +2360,7 @@
 
         // Show/hide controls for the user's role and the open roadmap (Firestore rules enforce the same limits)
         function applyRoleUI() {
+            applyDashboardNav();
             document.body.classList.toggle('read-only', !canEditActive());
             document.body.classList.toggle('no-edit-role', !canEdit());
             document.body.classList.toggle('not-admin', !isAdmin());
@@ -2421,6 +2502,8 @@
             if (roadmapView) roadmapView.classList.add('hidden');
             if (editorView) editorView.classList.add('hidden');
             if (feedbackView) feedbackView.classList.add('hidden');
+            if (dashboardView) { dashboardView.classList.add('hidden'); dashboardView.classList.remove('flex'); }
+            closeDashDrawer();
             if (activityView) { activityView.classList.add('hidden'); activityView.classList.remove('flex'); }
         };
 
@@ -2433,7 +2516,11 @@
             }
             if (mobileNav) mobileNav.classList.remove('hidden');
             roadmapsBar?.classList.remove('hidden');
+            currentView = 'roadmap';
             switchView('roadmap');
+            // 2.20.0: Executives and Viewers land on the Dashboard once their role, position and settings are known (N-1)
+            dashLanding = readDashboardLink() || (pendingItemLink || pendingFeedbackLink ? null : { auto: true });
+            dashLandingBy = Date.now() + 5000;
             // Fill roadmap pills, header select and feedback counts for the signed-in data
             updateUI();
         };
@@ -3986,6 +4073,8 @@
         }
 
         window.addEventListener('hashchange', () => {
+            const dash = readDashboardLink();
+            if (dash && isAuthenticated) { dashLanding = dash; dashLandingBy = 0; maybeLandOnDashboard(); return; }
             const item = readItemLink();
             if (item) { pendingItemLink = item; tryOpenItemLink(); return; }
             const link = readFeedbackLink();
@@ -8172,6 +8261,7 @@
             const newRole = data?.role || 'blocked';
             const oldRole = myRole;
             onActivitySeenChanged(data);
+            myDashSeenAt = data?.dashboardSeenAt || null;
             myEmailNotify = data?.emailNotify !== false;
             renderEmailSwitch();
             if (newRole === oldRole) return;
@@ -10546,6 +10636,8 @@
         function onDashboardSettingsSnapshot(snap) {
             const d = snap.exists() ? snap.data() : {};
             dashboardCfg = { landingForExecutives: d.landingForExecutives !== false, landingForViewers: d.landingForViewers !== false, hiddenModules: Array.isArray(d.hiddenModules) ? d.hiddenModules.map(String) : [] };
+            dashSettingsLoaded = true;
+            scheduleRender();
         }
         const isDoneStage = item => statusForStage(currentStageId(item)) === 'done';
         // One answer everywhere: { atRisk, kind: 'done' | 'auto' | 'flagged' | 'cleared', reason, by }
@@ -10651,6 +10743,332 @@
             const ok = await updateMilestone(roadmap, item, { risk: riskFieldsFor(mode, note, item.date) }, [{ f: 'risk', from: clip(riskLabel(bMode, bNote.join('|')), 200), to: clip(riskLabel(mode, note), 200) }]);
             if (ok) { detailRiskOpen = false; showSaveStatus('info', mode === 'flagged' ? 'Flagged at risk' : mode === 'cleared' ? 'Risk cleared' : 'Risk set to Automatic'); renderDetailRisk(roadmap.items.find(i => i.id === item.id) || item); }
         };
+
+        // =======================================================
+        // STAKEHOLDER DASHBOARD, PHASE 1 (2.20.0, specs/stakeholder-dashboard.md, design/dashboard-phase1.md)
+        // One read-only page computed in the browser: W1 header, W2 status tiles, W3 progress by module, W5 at risk,
+        // W6 upcoming, W7 what changed, W4 year at a glance, the summary drawer (DR) and print (PR).
+        // =======================================================
+        // var: applyRoleUI / updateUI can run before this part of the script
+        var dashLanding = null, dashLandingBy = 0, dashLandTimer = null, dashSettingsLoaded = false, positionsLoaded = false, myDashSeenAt = null;
+        var dashPeriod = null, dashFilter = null, dashWindow = 'last', dashOpen = false, dashVisitSince = null, dashSeenTimer = null, dashSeenSaved = false;
+        var dashDataAt = null, dashMoves = { key: '', entries: [], unsub: null }, dashDrawerId = null, dashDrawerMore = false, dashDrawerReturn = null;
+        var DASH_BUCKETS = { done: ['Done', 'bg-emerald-500'], prog: ['In progress', 'bg-brand-500'], risk: ['At risk', 'bg-rose-500'], plan: ['Planned', 'bg-amber-500'] };
+        function amExecutive() { return !!myEmail() && !!personOf({ email: myEmail() })?.executive; }
+        // Executives (any role) and Viewers see the Dashboard first (D-6)
+        function applyDashboardNav() {
+            const first = !!myRole && (myRole === 'viewer' || amExecutive());
+            ['nav-dashboard', 'mob-nav-dashboard'].forEach(id => { const el = document.getElementById(id); if (el) el.style.order = first ? '-1' : ''; });
+        }
+
+        // ---- Landing and links (N-1): #dashboard, #dashboard?roadmap=<id>&period=2026-Q4 ----
+        function readDashboardLink() {
+            const m = location.hash.match(/^#dashboard(?:\?(.*))?$/);
+            if (!m) return null;
+            const q = new URLSearchParams(m[1] || '');
+            const period = q.get('period') || '';
+            return { link: true, roadmapId: q.get('roadmap') || '', period: /^\d{4}(-Q[1-4])?$/.test(period) ? period : '' };
+        }
+        function maybeLandOnDashboard() {
+            const l = dashLanding;
+            if (!l || !isAuthenticated || !myRole || !roadmapsReady) return;
+            const ready = !useCloudPersistence || (peopleLoaded && positionsLoaded && dashSettingsLoaded);
+            if (!ready && Date.now() < dashLandingBy) {
+                if (!dashLandTimer) dashLandTimer = setTimeout(() => { dashLandTimer = null; maybeLandOnDashboard(); }, 500);
+                return;
+            }
+            dashLanding = null;
+            if (l.link) {
+                if (location.hash.startsWith('#dashboard')) history.replaceState(null, '', location.pathname + location.search);
+                const r = l.roadmapId ? roadmaps.find(x => x.id === l.roadmapId && !x.deletedAt) : null;
+                if (l.roadmapId && !r) showSaveStatus('info', 'That roadmap is no longer available.');
+                if (l.period) { dashPeriod = l.period; dashFilter = null; }
+                if (r && getActiveRoadmap()?.id !== r.id) { previewRoadmap = null; currentRoadmapId = r.id; rememberRoadmap(r.id); }
+                switchView('dashboard');
+                return;
+            }
+            if (currentView !== 'roadmap') return;   // they already went somewhere
+            if ((myRole === 'viewer' && dashboardCfg.landingForViewers) || (amExecutive() && dashboardCfg.landingForExecutives)) switchView('dashboard');
+        }
+
+        // ---- Visits (D-3): "since your last visit" stays put while you're on the page ----
+        function enterDashboard() {
+            if (!dashOpen) {
+                dashOpen = true;
+                dashVisitSince = toMillis(myDashSeenAt) || null;
+                dashSeenSaved = false;
+                clearTimeout(dashSeenTimer);
+                dashSeenTimer = setTimeout(saveDashboardSeen, 10000);
+            }
+            renderDashboard(true);
+        }
+        function leaveDashboard() {
+            if (!dashOpen) return;
+            dashOpen = false;
+            clearTimeout(dashSeenTimer); dashSeenTimer = null;
+            saveDashboardSeen();
+            closeDashDrawer(false);
+            stopDashMoves();
+        }
+        function saveDashboardSeen() {
+            if (dashSeenSaved || !useCloudPersistence || !myEmail() || !myRole) return;
+            dashSeenSaved = true;
+            updateDoc(wsRef('members', myEmail()), { dashboardSeenAt: serverTimestamp() }).catch(e => console.warn('Could not save the Dashboard visit time:', e));
+        }
+
+        // ---- Data ----
+        function dashPeriodKey() { return dashPeriod || quarterOf(nowYm()); }
+        function inDashPeriod(item, key) { return !!item.date && (key.length === 4 ? item.date.slice(0, 4) === key : quarterOf(item.date) === key); }
+        function dashPeriodLabel(key) { return key.length === 4 ? `Full year ${key}` : `Q${key.slice(6)} ${key.slice(0, 4)}`; }
+        // Hidden modules (settings/dashboard) are left out of every widget and count
+        function dashItems(roadmap) {
+            const hidden = new Set((dashboardCfg.hiddenModules || []).map(m => String(m).trim().toLowerCase()));
+            return (roadmap?.items || []).filter(i => !hidden.has(String(i.module || '').trim().toLowerCase()));
+        }
+        // One bucket each, in the spec's order: Done → At risk → In progress → Planned
+        function dashBucket(item) {
+            if (isDoneStage(item)) return 'done';
+            if (riskState(item).atRisk) return 'risk';
+            return statusForStage(currentStageId(item)) === 'in-progress' ? 'prog' : 'plan';
+        }
+        function dashMonthEnd(ym) { if (!/^\d{4}-\d{2}$/.test(ym || '')) return 0; const [y, m] = ym.split('-').map(Number); return new Date(y, m, 1).getTime(); }
+        function dashWindowSince() {
+            if (dashWindow === 'last' && dashVisitSince) return dashVisitSince;
+            const days = dashWindow === 'last' ? 14 : Number(dashWindow) || 14;   // the first visit falls back to 14 days
+            return new Date().setHours(0, 0, 0, 0) - days * 864e5;
+        }
+        function stopDashMoves() { dashMoves.unsub?.(); dashMoves = { key: '', entries: [], unsub: null }; }
+        // Target-month moves come from the change log (D-1): one query by time, filtered here to this roadmap
+        function syncDashMoves(roadmap, since) {
+            if (!useCloudPersistence || !roadmap) { stopDashMoves(); return; }
+            const key = `${roadmap.id}|${since}`;
+            if (dashMoves.key === key) return;
+            stopDashMoves();
+            dashMoves.key = key;
+            dashMoves.unsub = onSnapshot(query(wsCollection('auditLog'), where('at', '>', new Date(since)), orderBy('at', 'desc'), limit(300)), snap => {
+                dashMoves.entries = snap.docs.map(toActivityEntry).filter(e => e.roadmapId === roadmap.id && e.action === 'milestone.updated');
+                if (currentView === 'dashboard') renderDashboard();
+            }, err => console.warn('Dashboard change log unavailable:', err));
+        }
+        // W7 events, newest first; never who made a change
+        function dashEvents(roadmap, items, since) {
+            const out = [], now = Date.now(), byId = new Map(items.map(i => [i.id, i]));
+            items.forEach(i => {
+                if (isDoneStage(i)) {
+                    const at = toMillis(i.stageSince) || Math.max(0, ...(i.stageHistory || []).map(h => toMillis(h.at)));
+                    if (at > since) out.push({ at, kind: 'done', item: i, text: 'Completed' });
+                }
+                const created = toMillis(i.createdAt);
+                if (created > since) out.push({ at: created, kind: 'add', item: i, text: i.date ? `Added for ${formatMonthYear(i.date)}` : 'Added' });
+                const rs = riskState(i);
+                if (rs.atRisk) {
+                    const at = rs.kind === 'flagged' ? toMillis(i.risk?.setAt) : dashMonthEnd(i.date);
+                    if (at > since && at <= now) out.push({ at, kind: 'risk', item: i, text: rs.kind === 'flagged' ? `Flagged at risk: ${rs.reason}` : `Past its target month (${formatMonthYear(i.date)})` });
+                }
+            });
+            const moves = useCloudPersistence ? dashMoves.entries : demoAuditLog.filter(e => e.roadmapId === roadmap.id && e.action === 'milestone.updated');
+            moves.forEach(e => {
+                const at = toMillis(e.at), item = byId.get(e.target?.id);
+                if (!item || at <= since) return;
+                (e.changes || []).forEach(c => {
+                    if (c.f !== 'date' || !/^\d{4}-\d{2}$/.test(c.from || '') || !/^\d{4}-\d{2}$/.test(c.to || '') || c.from === c.to) return;
+                    out.push({ at, kind: c.to > c.from ? 'slip' : 'pull', item, text: `Target month: ${formatMonthYear(c.from)} → ${formatMonthYear(c.to)}` });
+                });
+            });
+            return out.sort((a, b) => b.at - a.at);
+        }
+
+        // ---- Render ----
+        function dashSection(cls, id, title, body, extra = '') { return `<section class="dash-card ${cls}" aria-labelledby="dash-h-${id}"><h2 id="dash-h-${id}">${title}${extra}</h2>${body}</section>`; }
+        function dashDot(b) { return `<span class="w-2 h-2 rounded-full shrink-0 ${DASH_BUCKETS[b][1]}" aria-hidden="true"></span>`; }
+        function renderDashboard(dataChanged = false) {
+            const body = document.getElementById('dashboard-body');
+            if (!body || currentView !== 'dashboard') return;
+            if (dataChanged || !dashDataAt) dashDataAt = new Date();
+            const roadmap = getActiveRoadmap();
+            const foot = document.getElementById('dash-print-footer');
+            if (!roadmap || roadmap.deletedAt || previewRoadmap) {
+                stopDashMoves();
+                closeDashDrawer(false);
+                body.innerHTML = `<div class="dash-card dash-w1 text-center py-16 text-slate-500"><i class="ph-bold ph-squares-four text-4xl text-slate-300" aria-hidden="true"></i><p class="font-bold text-sm text-slate-700 mt-2">Pick a roadmap</p><p class="text-xs mt-1">The Dashboard shows a live roadmap from the roadmap list.</p></div>`;
+                if (foot) foot.textContent = '';
+                return;
+            }
+            if (useCloudPersistence && !roadmap.itemsLoaded) {
+                body.innerHTML = `<div class="dash-card dash-w1 text-center py-16 text-xs text-slate-500">Loading the Dashboard…</div>`;
+                return;
+            }
+            const key = dashPeriodKey(), year = key.slice(0, 4), isYear = key.length === 4, curQ = quarterOf(nowYm());
+            const editable = canEditActive();
+            const all = dashItems(roadmap);
+            const bucketOf = new Map(all.map(i => [i.id, dashBucket(i)]));
+            const inPeriod = all.filter(i => inDashPeriod(i, key));
+            const keep = i => !dashFilter || bucketOf.get(i.id) === dashFilter;
+            const shown = inPeriod.filter(keep);
+            const count = b => inPeriod.filter(i => bucketOf.get(i.id) === b).length;
+            const monthShort = ym => formatMonthYear(ym).split(' ')[0].slice(0, 3);
+
+            // W1 header (+ the stakeholder strip for Editors and Admins)
+            const years = [...new Set(all.filter(i => /^\d{4}/.test(i.date || '')).map(i => i.date.slice(0, 4)).concat([nowYm().slice(0, 4), year]))].sort();
+            const pBtn = (k, label) => `<button type="button" class="dash-period px-2 py-1 rounded-md ${key === k ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-800'}" data-period="${k}" aria-pressed="${key === k}" onclick="setDashPeriod('${k}')"${k === curQ ? ' title="Current quarter"' : ''}>${label}${k === curQ ? '<span class="text-brand-600" aria-hidden="true"> •</span><span class="sr-only"> (current)</span>' : ''}</button>`;
+            const yearTheme = roadmap.themes?.[year], big = isYear ? yearTheme : roadmap.themes?.[key];
+            const themeHtml = big?.title
+                ? `<p class="dash-theme mt-1 text-lg font-black text-slate-900 leading-snug break-words"><span aria-hidden="true">🎯 </span>${escapeHtml(big.title)}</p>${big.note ? `<p class="dash-theme-note text-xs text-slate-500 break-words">${escapeHtml(big.note)}</p>` : ''}`
+                : editable ? `<p class="dash-theme-empty mt-1 text-sm text-slate-400 dash-noprint">No ${isYear ? 'year objective' : 'theme'} set · <button type="button" class="font-semibold text-brand-700 hover:underline" onclick="openThemeEditor('${key}')">Edit ${isYear ? 'objective' : 'theme'}</button></p>` : '';
+            const strip = canEdit() ? `<div class="dash-strip dash-noprint rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2 text-xs text-indigo-800 flex flex-wrap items-center gap-x-2 gap-y-1" style="grid-column: 1 / -1"><span aria-hidden="true">👁</span> <b>Viewing as stakeholder.</b> <span>This is exactly what Executives and Viewers see.</span> ${editable ? `<button type="button" class="ml-auto font-semibold underline" onclick="openThemeEditor('${key}')">Edit ${isYear ? 'objective' : 'theme'}</button>` : ''}</div>` : '';
+            const w1 = `<section class="dash-card dash-w1" aria-labelledby="dash-h-w1">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 id="dash-h-w1" class="!mb-0 !text-base !font-black truncate max-w-full">${escapeHtml(roadmap.title || 'Roadmap')}</h2>
+                    <span class="dash-noprint inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold" role="group" aria-label="Period">${[1, 2, 3, 4].map(n => pBtn(`${year}-Q${n}`, `Q${n}`)).join('')}${pBtn(year, 'Full year')}</span>
+                    ${years.length > 1 ? `<select class="dash-year dash-noprint h-7 px-1.5 text-[11px] font-semibold border border-slate-200 rounded-lg bg-white" aria-label="Year" onchange="setDashYear(this.value)">${years.map(y => `<option value="${y}" ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select>` : ''}
+                    <span class="hidden print:inline text-xs font-semibold text-slate-600">${escapeHtml(dashPeriodLabel(key))}</span>
+                    <span class="dash-asof text-[11px] text-slate-400">Data as of ${escapeHtml(dashDataAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
+                    ${dashFilter ? `<button type="button" class="dash-chip dash-noprint text-[11px] font-semibold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200" onclick="toggleDashFilter(null)" aria-label="Clear the filter: ${DASH_BUCKETS[dashFilter][0]}">Showing: ${DASH_BUCKETS[dashFilter][0]} ✕</button>` : ''}
+                    <button type="button" class="ctl ml-auto dash-noprint" onclick="printDashboard()"><i class="ph ph-printer" aria-hidden="true"></i>Print</button>
+                </div>
+                ${!isYear && yearTheme?.title ? `<p class="dash-objective mt-2 text-[11px] text-slate-500 break-words"><b class="text-slate-600">${year} objective:</b> ${escapeHtml(yearTheme.title)}</p>` : ''}
+                ${themeHtml}
+            </section>`;
+
+            // W2 status tiles (the filter)
+            const pct = n => inPeriod.length ? Math.round(n / inPeriod.length * 100) : 0;
+            const tile = b => {
+                const n = count(b), on = dashFilter === b, risk = b === 'risk';
+                return `<button type="button" class="dash-tile text-left rounded-xl border p-3 transition-shadow hover:shadow-sm ${risk ? 'border-rose-300 bg-rose-50/60' : 'border-slate-200 bg-white'} ${on ? 'ring-2 ring-brand-500' : ''}" data-bucket="${b}" aria-pressed="${on}" onclick="toggleDashFilter('${b}')">
+                    <span class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">${risk ? '<span aria-hidden="true">🚩</span>' : dashDot(b)}${DASH_BUCKETS[b][0]}</span>
+                    <span class="dash-count block text-[28px] font-black text-slate-900 leading-tight tabular-nums">${n}</span>
+                    <span class="text-[11px] text-slate-500">${pct(n)}% of scheduled</span></button>`;
+            };
+            const w2 = `<section class="dash-w2" aria-labelledby="dash-h-w2"><h2 id="dash-h-w2" class="sr-only">Status, ${escapeHtml(dashPeriodLabel(key))}</h2><div class="dash-tiles">${tile('done')}${tile('prog')}${tile('risk')}${tile('plan')}
+                <div class="dash-tile-ns rounded-xl border border-slate-200 bg-white p-3"><span class="text-[11px] font-bold text-slate-600">Not scheduled</span><span class="dash-count block text-[28px] font-black text-slate-900 leading-tight tabular-nums">${all.filter(i => !i.date).length}</span><span class="text-[11px] text-slate-500">no target month</span></div></div></section>`;
+
+            // W3 progress by module, lagging first
+            const mods = new Map();
+            shown.forEach(i => { const m = String(i.module || '').trim(); if (!mods.has(m)) mods.set(m, []); mods.get(m).push(i); });
+            const modRows = [...mods.entries()].map(([m, list]) => ({ m, n: list.length, pct: itemsProgress(list), done: list.filter(isDoneStage).length, risk: list.filter(i => bucketOf.get(i.id) === 'risk').length }))
+                .sort((a, b) => a.pct - b.pct || annualCollator.compare(a.m || '~', b.m || '~'));
+            const modRow = r => `<button type="button" class="dash-row dash-mod" data-module="${escapeHtml(r.m)}" onclick="openDashModule(this.dataset.module)" title="Open ${escapeHtml(r.m || 'No module')} in the Roadmap's Modules view">
+                <span class="w-36 max-sm:w-24 shrink-0 truncate font-semibold text-slate-700">${escapeHtml(r.m || 'No module')}</span>${pctBar(r.pct, 'flex-1 min-w-[3rem]')}
+                <span class="w-9 shrink-0 text-right tabular-nums font-semibold text-slate-800">${r.pct}%</span><span class="dash-mod-done w-[4.5rem] shrink-0 text-[11px] text-slate-500 whitespace-nowrap">${r.done} of ${r.n} done</span>
+                ${r.risk ? `<span class="w-9 shrink-0 inline-flex items-center justify-center h-4 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold" title="${r.risk} at risk"><span aria-hidden="true">🚩</span>${r.risk}<span class="sr-only"> at risk</span></span>` : '<span class="w-9 shrink-0"></span>'}</button>`;
+            const w3 = dashSection('dash-w3', 'w3', 'Progress by module', modRows.length
+                ? modRows.slice(0, 8).map(modRow).join('') + (modRows.length > 8 ? `<button type="button" class="dash-all dash-noprint mt-1 text-[11px] font-semibold text-brand-700 hover:underline" onclick="openDashModule('')">View all ${modRows.length} modules →</button>` : '')
+                : `<p class="text-xs text-slate-500">${dashFilter ? 'Nothing matches the filter in this period.' : 'No deliverables in this period.'}</p>`, '<span class="ml-auto text-[10px] font-semibold text-slate-400">lagging first</span>');
+
+            // W5 at risk: overdue first, then by month
+            const risks = inPeriod.filter(i => bucketOf.get(i.id) === 'risk')
+                .sort((a, b) => (riskState(b).kind === 'auto') - (riskState(a).kind === 'auto') || String(a.date).localeCompare(String(b.date)) || annualCollator.compare(a.name || '', b.name || ''));
+            const riskRow = i => `<button type="button" class="dash-row dash-risk" data-id="${escapeHtml(i.id)}" onclick="openDashDrawer(this.dataset.id)"><span class="min-w-0 flex-1"><b class="block truncate text-slate-900">${escapeHtml(i.name || 'Untitled')}</b><span class="block truncate text-[11px] text-slate-500">${escapeHtml([i.module, formatMonthYear(i.date)].filter(Boolean).join(' · '))}</span></span><span class="dash-reason text-[11px] text-rose-700 text-right max-w-[45%] line-clamp-2">${escapeHtml(riskState(i).reason)}</span></button>`;
+            const hideRisk = dashFilter && dashFilter !== 'risk';
+            const w5 = `<section class="dash-card dash-w5 ${risks.length && !hideRisk ? '!border-rose-300 !bg-rose-50/40' : ''}" aria-labelledby="dash-h-w5" id="dash-w5"><h2 id="dash-h-w5"><span aria-hidden="true">🚩</span>At risk <span class="text-slate-400 font-semibold">${hideRisk ? '' : risks.length}</span></h2>${hideRisk
+                ? `<p class="text-xs text-slate-500">Hidden while showing ${DASH_BUCKETS[dashFilter][0]}.</p>`
+                : risks.length ? risks.slice(0, 6).map(riskRow).join('') + (risks.length > 6 ? `<button type="button" class="dash-all dash-noprint mt-1 text-[11px] font-semibold text-brand-700 hover:underline" onclick="switchView('roadmap')">View all ${risks.length} →</button>` : '')
+                : '<p class="dash-none text-xs font-semibold text-emerald-700">✓ Nothing at risk in this period</p>'}</section>`;
+
+            // W6 upcoming: this month and the next two, not done
+            const months = [nowYm(), nowYm(1), nowYm(2)];
+            const upcoming = sortByRank(roadmap, all.filter(i => months.includes(i.date) && !isDoneStage(i) && keep(i))).sort((a, b) => a.date.localeCompare(b.date));
+            const upRow = i => { const b = bucketOf.get(i.id); return `<button type="button" class="dash-row dash-up" data-id="${escapeHtml(i.id)}" onclick="openDashDrawer(this.dataset.id)">${dashDot(b)}<span class="sr-only">${DASH_BUCKETS[b][0]}:</span><b class="flex-1 min-w-0 truncate text-slate-900" title="${DASH_BUCKETS[b][0]}">${escapeHtml(i.name || 'Untitled')}</b>${b === 'risk' ? riskPillHtml(i) : ''}<span class="max-sm:hidden w-28 shrink-0 truncate text-[11px] text-slate-500">${escapeHtml(i.module || '')}</span><span class="w-9 shrink-0 text-right text-[11px] text-slate-600">${escapeHtml(monthShort(i.date))}</span></button>`; };
+            const w6 = dashSection('dash-w6', 'w6', 'Upcoming · next 3 months', upcoming.length
+                ? upcoming.slice(0, 8).map(upRow).join('') + (upcoming.length > 8 ? `<p class="mt-1 text-[11px] text-slate-500">+${upcoming.length - 8} more</p>` : '')
+                : `<p class="text-xs text-slate-500">${dashFilter ? 'Nothing matches the filter in the next 3 months.' : 'Nothing due in the next 3 months.'}</p>`);
+
+            // W7 what changed
+            const since = dashWindowSince();
+            syncDashMoves(roadmap, since);
+            const events = dashEvents(roadmap, all, since);
+            const ICON = { done: ['✓', 'text-emerald-600', 'Completed'], add: ['＋', 'text-slate-500', 'Added'], risk: ['🚩', '', 'At risk'], slip: ['⚠', 'text-amber-600', 'Later'], pull: ['↶', 'text-emerald-600', 'Earlier'] };
+            const evRow = e => `<button type="button" class="dash-row dash-ev" data-kind="${e.kind}" data-id="${escapeHtml(e.item.id)}" onclick="openDashDrawer(this.dataset.id)"><span class="w-5 text-center shrink-0 ${ICON[e.kind][1]}" aria-hidden="true">${ICON[e.kind][0]}</span><span class="sr-only">${ICON[e.kind][2]}:</span><span class="flex-1 min-w-0 truncate"><b class="text-slate-900">${escapeHtml(e.item.name || 'Untitled')}</b> <span class="dash-ev-text text-[11px] text-slate-600">${escapeHtml(e.text)}</span></span><span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(shortDay(new Date(e.at)))}</span></button>`;
+            const winSelect = `<select class="dash-window dash-noprint ml-auto text-[11px] font-semibold border border-slate-200 rounded-lg px-1.5 py-0.5 bg-white" aria-label="What changed: window" onchange="setDashWindow(this.value)">${[['last', 'Since your last visit'], ['7', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days']].map(([v, l]) => `<option value="${v}" ${dashWindow === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+            const w7 = dashSection('dash-w7', 'w7', 'What changed', (events.length ? events.slice(0, 10).map(evRow).join('') : `<p class="text-xs text-slate-500">Nothing changed ${dashWindow === 'last' && dashVisitSince ? 'since your last visit' : 'in this window'}.</p>`)
+                + '<p class="mt-1 text-[10px] text-slate-400">Target-month moves come from the change log (⚠ later, ↶ earlier). Who made a change is never shown.</p>', winSelect);
+
+            // W4 year at a glance
+            const qCard = n => {
+                const k = `${year}-Q${n}`, list = all.filter(i => inDashPeriod(i, k)), th = roadmap.themes?.[k];
+                const done = list.filter(isDoneStage).length, active = list.length - done, rk = list.filter(i => bucketOf.get(i.id) === 'risk').length, p = itemsProgress(list);
+                return `<button type="button" class="dash-q dash-card text-left hover:shadow-sm ${key === k ? 'ring-2 ring-brand-500' : ''}" data-period="${k}" aria-pressed="${key === k}" onclick="setDashPeriod('${k}')">
+                    <span class="block text-sm font-black text-slate-900">Q${n} ${year}${k === curQ ? ' <span class="text-[10px] font-bold text-brand-700">current</span>' : ''}</span>
+                    <span class="block text-[11px] truncate mt-0.5 ${th?.title ? 'text-slate-700 font-semibold' : 'text-slate-400'}">${th?.title ? escapeHtml(th.title) : 'No theme'}</span>
+                    ${list.length ? `<span class="block text-[11px] text-slate-500 mt-1">${done} done · ${active} active${rk ? ` · ${rk} <span aria-hidden="true">🚩</span><span class="sr-only">at risk</span>` : ''}</span><span class="flex mt-1.5">${pctBar(p, 'flex-1')}</span>` : '<span class="block text-[11px] text-slate-400 italic mt-1">No deliverables</span>'}</button>`;
+            };
+            const w4 = `<section class="dash-w4" aria-labelledby="dash-h-w4"><h2 id="dash-h-w4" class="sr-only">Year at a glance, ${year}</h2><div class="dash-quarters">${[1, 2, 3, 4].map(qCard).join('')}</div></section>`;
+
+            const scroll = dashboardView?.scrollTop || 0;
+            body.innerHTML = strip + w1 + w2 + w3 + w5 + w6 + w7 + w4;
+            if (dashboardView) dashboardView.scrollTop = scroll;
+            if (foot) foot.textContent = `MapIt · ${roadmap.title || 'Roadmap'} · ${dashPeriodLabel(key)} · printed ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+            if (dashDrawerId) renderDashDrawer();
+        }
+
+        // ---- Controls ----
+        window.setDashPeriod = function(k) { dashPeriod = k; dashFilter = null; renderDashboard(); };
+        window.setDashYear = function(y) { const k = dashPeriodKey(); setDashPeriod(k.length === 4 ? y : `${y}-${k.slice(5)}`); };
+        window.toggleDashFilter = function(b) {
+            dashFilter = b && dashFilter !== b ? b : null;
+            renderDashboard();
+            if (b) document.querySelector(`.dash-tile[data-bucket="${b}"]`)?.focus();
+            if (dashFilter === 'risk' && window.matchMedia('(max-width: 767px)').matches) document.getElementById('dash-w5')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+        window.setDashWindow = function(v) { dashWindow = ['last', '7', '14', '30'].includes(v) ? v : 'last'; renderDashboard(); };
+        window.openDashModule = function(m) {
+            closeDashDrawer(false);
+            switchView('roadmap');
+            setPerspective('module');
+            if (m) applySubfilter(m);
+        };
+        window.printDashboard = function() { closeDashDrawer(false); renderDashboard(); window.print(); };
+
+        // ---- DR. Summary drawer (read-only): no stages, people, effort, tasks, comments or rank ----
+        window.openDashDrawer = function(id) {
+            if (!getActiveRoadmap()?.items?.some(i => i.id === id)) return;
+            if (!dashDrawerId) dashDrawerReturn = document.activeElement;
+            dashDrawerId = id;
+            dashDrawerMore = false;
+            document.getElementById('dash-drawer')?.classList.remove('hidden');
+            document.getElementById('dash-drawer-panel')?.classList.remove('hidden');   // other code looks for open [role=dialog]:not(.hidden)
+            renderDashDrawer();
+            setTimeout(() => document.getElementById('dash-drawer-close')?.focus(), 0);
+        };
+        function renderDashDrawer() {
+            const box = document.getElementById('dash-drawer-body');
+            const roadmap = getActiveRoadmap(), item = roadmap?.items?.find(i => i.id === dashDrawerId);
+            if (!box) return;
+            if (!item) { closeDashDrawer(false); return; }
+            const rs = riskState(item), b = dashBucket(item);
+            const status = rs.atRisk ? `${riskPillHtml(item, rs)} <span class="text-rose-700">${escapeHtml(rs.reason)}</span>`
+                : `<span class="inline-flex items-center gap-1.5 font-semibold text-slate-700">${dashDot(b)}${DASH_BUCKETS[b][0]}</span>${rs.kind === 'cleared' && rs.reason ? `<span class="block mt-1 text-slate-600">Risk cleared: ${escapeHtml(rs.reason)}</span>` : ''}`;
+            const changed = toMillis(item.updatedAt) ? shortDay(item.updatedAt) : '';
+            box.innerHTML = `<div class="flex items-start gap-2"><h3 id="dash-drawer-title" class="flex-1 min-w-0 text-base font-black text-slate-900 break-words">${escapeHtml(item.name || 'Untitled')}</h3>
+                    <button type="button" id="dash-drawer-close" onclick="closeDashDrawer()" aria-label="Close" class="w-8 h-8 -mr-2 -mt-1 shrink-0 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center"><i class="ph-bold ph-x" aria-hidden="true"></i></button></div>
+                <p class="dash-dr-meta mt-1 text-xs font-semibold text-brand-700">${escapeHtml(item.module || 'No module')} · <span class="text-slate-600">${item.date ? escapeHtml(formatMonthYear(item.date)) : 'No target month'}</span></p>
+                <p class="dash-dr-status mt-3 text-xs">${status}</p>
+                ${item.description ? `<p class="dash-desc mt-3 text-xs text-slate-700 leading-relaxed whitespace-pre-line break-words ${dashDrawerMore ? '' : 'line-clamp-6'}">${escapeHtml(item.description)}</p><button type="button" class="dash-more hidden mt-1 text-[11px] font-semibold text-brand-700 hover:underline" onclick="toggleDashMore()">${dashDrawerMore ? 'Less' : 'More'}</button>` : '<p class="mt-3 text-xs text-slate-400 italic">No description.</p>'}
+                ${changed ? `<p class="dash-dr-changed mt-3 text-[11px] text-slate-400">Last changed ${escapeHtml(changed)}</p>` : ''}
+                <button type="button" class="ctl mt-4" onclick="openDashInRoadmap()"><i class="ph ph-tree-structure" aria-hidden="true"></i>Open in Roadmap</button>`;
+            const d = box.querySelector('.dash-desc');
+            if (d && (dashDrawerMore || d.scrollHeight > d.clientHeight + 1)) box.querySelector('.dash-more')?.classList.remove('hidden');
+        }
+        window.toggleDashMore = function() { dashDrawerMore = !dashDrawerMore; renderDashDrawer(); };
+        window.closeDashDrawer = function(restoreFocus = true) {
+            const el = document.getElementById('dash-drawer');
+            if (!el || el.classList.contains('hidden')) { dashDrawerId = null; return; }
+            el.classList.add('hidden');
+            document.getElementById('dash-drawer-panel')?.classList.add('hidden');
+            dashDrawerId = null;
+            if (restoreFocus && dashDrawerReturn?.isConnected) dashDrawerReturn.focus();
+            dashDrawerReturn = null;
+        };
+        window.openDashInRoadmap = function() {
+            const id = dashDrawerId, roadmap = getActiveRoadmap();
+            closeDashDrawer(false);
+            if (!id || !roadmap) return;
+            switchView('roadmap');
+            openItemOn(roadmap.id, id, 'details');
+        };
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && dashDrawerId && !document.getElementById('dash-drawer')?.classList.contains('hidden')) { e.preventDefault(); e.stopPropagation(); closeDashDrawer(); }
+        }, true);
 
         // ---- Themes (T-1, T-2): roadmaps/{id}.themes = { "2026": {title, note}, "2026-Q4": {title, note} } ----
         function themeLineHtml(roadmap, key, kind) {
@@ -11083,6 +11501,7 @@
         function positionLabel(id) { return id ? positionsList.find(p => p.id === id)?.label || '' : ''; }
         function onPositionsSnapshot(snap) {
             positionsList = ((snap.exists() ? snap.data()?.positions : null) || []).filter(p => p?.id && p?.label).map(p => ({ id: String(p.id), label: String(p.label), executive: p.executive === true }));
+            positionsLoaded = true;
             refreshMeUI();
             scheduleRender();
             if (!document.getElementById('profile-modal')?.classList.contains('hidden')) renderProfileForm();
