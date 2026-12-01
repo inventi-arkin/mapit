@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.24.1" data-released="2026-12-01">
+    <meta name="mapit-version" content="2.24.2" data-released="2026-12-01">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -484,7 +484,7 @@
                     <button type="button" role="menuitem" id="account-signout" onclick="closeAccountMenu(); handleSignOut()" class="w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
                         <i class="ph-bold ph-sign-out text-base" aria-hidden="true"></i> Sign out
                     </button>
-                    <p class="px-3 pt-1.5 pb-0.5 border-t border-slate-100 mt-1 text-[10px] text-slate-400">MapIt <span data-app-version></span></p>
+                    <p class="px-3 pt-1.5 pb-0.5 border-t border-slate-100 mt-1 text-[10px] text-slate-400">MapIt <span data-app-version></span><span id="backend-status"></span></p>
                 </div>
             </div>
 
@@ -2532,9 +2532,53 @@
                         <button type="button" onclick="hidePrivateBanner()" class="px-2.5 py-1 rounded-lg hover:bg-white/70 font-bold">Hide</button>
                     </div>`);
             }
+            // 2.24.2: Admins see when the published rules or the deployed relay are older than this app expects
+            const stale = isAdmin() ? backendStaleLines() : [];
+            if (stale.length) notices.push(`
+                    <div class="backend-stale flex flex-wrap items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium" role="status">
+                        <i class="ph-bold ph-warning text-base"></i>
+                        <span class="flex-1 min-w-0"><b>Backend out of date (Admins only).</b> ${stale.join(' ')}</span>
+                    </div>`);
             box.innerHTML = notices.join('');
             box.classList.toggle('hidden', !notices.length);
         }
+        // ---- 2.24.2 Backend versions (rules probe + relay status page) ----
+        var backendStatus = { rules: 'checking', relay: 'checking', relayVersion: '' };   // var: renderNotices can run before this line
+        function backendStaleLines() {
+            const out = [];
+            if (backendStatus.rules === 'old') out.push(`The published Firestore rules aren't version ${RULES_VERSION}: publish <code>firebase/firestore.rules</code> in the Firebase console.`);
+            if (backendStatus.relay === 'old') out.push(`The email relay is ${backendStatus.relayVersion ? 'v' + escapeHtml(backendStatus.relayVersion) : 'an older version'} (expected ${RELAY_VERSION}): paste <code>firebase/email-relay.gs</code> and deploy a New version.`);
+            return out;
+        }
+        function renderBackendStatus() {
+            const el = document.getElementById('backend-status');
+            if (!el) return;
+            const part = (name, st, exp, got) => st === 'ok' ? `<span class="text-emerald-600" title="${name} v${exp}: up to date">${name} ✓</span>`
+                : st === 'old' ? `<span class="text-amber-700 font-semibold" title="${name}: ${got ? 'v' + escapeHtml(got) : 'older'}, expected v${exp}">${name} ⚠ ${got ? 'v' + escapeHtml(got) : 'old'}</span>`
+                : st === 'checking' ? `<span title="Checking ${name}…">${name} …</span>`
+                : st === 'off' ? '' : `<span title="${name}: couldn't check">${name} ?</span>`;
+            const parts = [part('Rules', backendStatus.rules, RULES_VERSION), part('Relay', backendStatus.relay, RELAY_VERSION, backendStatus.relayVersion)].filter(Boolean);
+            el.innerHTML = parts.length ? ' · ' + parts.join(' · ') : '';
+        }
+        // Rules: reading rulesVersion/<RULES_VERSION> is allowed only by the rules of that version (the document doesn't need to exist).
+        // Relay: its status page (GET) says "Version x.y.z".
+        window.checkBackendVersions = async function() {
+            if (!useCloudPersistence) return;
+            try { await getDoc(wsRef('rulesVersion', RULES_VERSION)); backendStatus.rules = 'ok'; }
+            catch (e) { backendStatus.rules = e?.code === 'permission-denied' ? 'old' : 'unknown'; }
+            if (!EMAIL_RELAY_URL) backendStatus.relay = 'off';
+            else {
+                try {
+                    const text = await (await fetch(EMAIL_RELAY_URL, { method: 'GET' })).text();
+                    const m = text.match(/Version (\d+\.\d+\.\d+)/);
+                    backendStatus.relayVersion = m ? m[1] : '';
+                    backendStatus.relay = m && m[1] === RELAY_VERSION ? 'ok' : 'old';
+                } catch (e) { backendStatus.relay = 'unknown'; }
+            }
+            console.info(`MapIt backend: rules ${backendStatus.rules} (expected ${RULES_VERSION}), relay ${backendStatus.relay}${backendStatus.relayVersion ? ' v' + backendStatus.relayVersion : ''} (expected ${RELAY_VERSION})`);
+            renderBackendStatus();
+            renderNotices();
+        };
 
         // No roadmap at all (new workspace, or every roadmap deleted)
         function renderWorkspaceEmpty() {
@@ -8012,6 +8056,11 @@
         // Empty URL = email off for everyone (no switch, no calls).
         let EMAIL_RELAY_URL = 'https://script.google.com/macros/s/AKfycbxJJwLOoFEgLn1PZ5LdJTvhh0c4sp9LVqS-eK8WL9iTNfZHMIzyfCgCz-bT9zToldN3/exec';
         let relayIdToken = () => auth?.currentUser?.getIdToken?.();
+        // 2.24.2 Backend versions: the release that last changed firebase/firestore.rules / firebase/email-relay.gs.
+        // Bump RULES_VERSION together with the rules' probe (match /rulesVersion/{v}), RELAY_VERSION with RELAY_VERSION in the relay;
+        // tests/automated/backend-version.test.js fails when they disagree.
+        const RULES_VERSION = '2.24.2';
+        const RELAY_VERSION = '2.24.2';
         let batchMail = null;   // entries written by the batch being built
         function notify(batch, to, kind, target, text, extra = {}) {
             if (!to || to === myEmail() || personOf({ email: to }).noAccess) return;
@@ -8651,6 +8700,7 @@
         // ---- Live listeners ----
         function startWorkspaceListeners() {
             stopAllListeners();
+            setTimeout(() => checkBackendVersions(), 0);   // 2.24.2
             sessionUnsubs.push(onSnapshot(wsRef('members', myEmail()), onMyMemberChanged, onListenerError));
             sessionUnsubs.push(onSnapshot(wsRef('settings', 'sprints'), onSprintsSnapshot, err => console.warn('Sprint calendar unavailable:', err)));
             sessionUnsubs.push(onSnapshot(wsRef('settings', 'positions'), onPositionsSnapshot, err => console.warn('Positions unavailable:', err)));
