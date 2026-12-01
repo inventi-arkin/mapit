@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.24.0" data-released="2026-12-01">
+    <meta name="mapit-version" content="2.24.1" data-released="2026-12-01">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -165,8 +165,8 @@
             .list-row.lr-compact .lr-module { grid-area: module; align-self: center; } .list-row.lr-compact .lr-month { grid-area: month; align-self: center; }
             .list-row.lr-compact .lr-state { grid-area: status; align-self: center; }
         }
-        /* 2.24.0 reactions: ☺+ on hover / focus (desktop), always on touch screens or once a comment has reactions */
-        @media (hover: hover) and (min-width: 640px) { .cm-comment .cm-reactions:not(.cm-has-rx) .cm-rx-add { opacity: 0; } .cm-comment:hover .cm-rx-add, .cm-comment:focus-within .cm-rx-add { opacity: 1; } }
+        /* 2.24.1: ☺+ is always visible (it was hover-only on desktop, so reactions were hard to find); quiet until hovered */
+        .cm-rx-add { color: #94a3b8; } .cm-comment:hover .cm-rx-add, .cm-rx-add:focus-visible { color: #0359a1; border-color: #7cc8fb; }
         /* 2.19.0: on a full Editor phone line the At-risk pill keeps only its 🚩 (title and screen-reader text keep the reason) */
         .risk-pill.risk-compact .risk-word { display: none; }
         /* 2.18.0 Ask MapIt: the waiting dots */
