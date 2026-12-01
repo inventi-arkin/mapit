@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.23.2" data-released="2026-12-01">
+    <meta name="mapit-version" content="2.24.0" data-released="2026-12-01">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -165,6 +165,8 @@
             .list-row.lr-compact .lr-module { grid-area: module; align-self: center; } .list-row.lr-compact .lr-month { grid-area: month; align-self: center; }
             .list-row.lr-compact .lr-state { grid-area: status; align-self: center; }
         }
+        /* 2.24.0 reactions: ☺+ on hover / focus (desktop), always on touch screens or once a comment has reactions */
+        @media (hover: hover) and (min-width: 640px) { .cm-comment .cm-reactions:not(.cm-has-rx) .cm-rx-add { opacity: 0; } .cm-comment:hover .cm-rx-add, .cm-comment:focus-within .cm-rx-add { opacity: 1; } }
         /* 2.19.0: on a full Editor phone line the At-risk pill keeps only its 🚩 (title and screen-reader text keep the reason) */
         .risk-pill.risk-compact .risk-word { display: none; }
         /* 2.18.0 Ask MapIt: the waiting dots */
@@ -853,6 +855,9 @@
             <div id="dash-drawer-body" class="p-5 overflow-y-auto custom-scrollbar"></div>
         </aside>
     </div>
+
+    <!-- 2.24.0 Reaction picker (design/comment-reactions.md C-3): placed below its ☺ button by cmRxPicker, always on screen -->
+    <div id="rx-picker" role="toolbar" aria-label="Reactions" class="hidden fixed z-[95] flex gap-1 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg"></div>
 
     <!-- 2.21.0 Past updates (design/dashboard-phase2.md L-1): a right panel, a bottom sheet on phones -->
     <div id="updates-panel" class="hidden fixed inset-0 z-[65] dash-noprint">
@@ -4856,8 +4861,99 @@
                 ${avatarHtml(c.by?.email ? c.by : { email: cmName(c), name: cmName(c) }, 'Author', 'sm')}
                 <div class="flex-1 min-w-0"><div class="flex items-center gap-2 text-[11px] min-w-0"><b class="text-slate-900 min-w-0 truncate" title="${escapeHtml(c.by?.email && !c.originalAuthor ? `${personLabel(personOf(c.by))} (${c.by.email})` : '')}">${escapeHtml(cmName(c))}</b><span class="text-slate-400" title="${escapeHtml(formatPHT(time))}">${escapeHtml(formatRelativeTime(time))}${escapeHtml(movedBy)}</span>${isNew ? '<span class="cm-new-tag text-[10px] font-bold text-brand-700">New</span>' : ''}</div>
                 <p class="cm-text text-xs text-slate-700 leading-relaxed whitespace-pre-wrap break-words">${cmFormat(c)}</p>
-                ${!isReply && cmCanWrite(ctx) ? `<button type="button" class="cm-reply mt-0.5 text-[11px] font-semibold text-slate-500 hover:text-brand-700" onclick="cmReply('${ctx}', '${escapeHtml(c.id)}')"><i class="ph-bold ph-arrow-bend-up-left" aria-hidden="true"></i> Reply</button>` : ''}</div></div>`;
+                ${(() => {   // 2.24.0 (design/comment-reactions.md C-1): reactions and Reply share the action line
+                    const rx = cmReactionsHtml(ctx, c);
+                    const reply = !isReply && cmCanWrite(ctx) ? `<button type="button" class="cm-reply text-[11px] font-semibold text-slate-500 hover:text-brand-700" onclick="cmReply('${ctx}', '${escapeHtml(c.id)}')"><i class="ph-bold ph-arrow-bend-up-left" aria-hidden="true"></i> Reply</button>` : '';
+                    return rx || reply ? `<div class="cm-actions mt-1 flex flex-wrap items-center gap-1.5">${rx}${rx && reply ? '<span class="text-slate-300" aria-hidden="true">·</span>' : ''}${reply}</div>` : '';
+                })()}</div></div>`;
         }
+        // ---- 2.24.0 Reactions on comments (specs/comment-reactions.md, design/comment-reactions.md) ----
+        const REACTIONS = ['👍', '❤️', '🎉', '😄', '👀', '✅'];
+        const rxKey = email => String(email || '').toLowerCase().replace(/\./g, ',');   // map keys can't hold dots in a field path
+        const rxEmail = key => key.replace(/,/g, '.');
+        const rxNotified = new Set();   // "<comment>|<emoji>": one bell line per session (spec F-3)
+        function cmCanReact(ctx) { return cmCanWrite(ctx); }   // R-4: whoever can comment there (and so sees the comments)
+        function cmReactionsHtml(ctx, c) {
+            const can = cmCanReact(ctx), mine = rxKey(myEmail()), rx = c.reactions || {};
+            const chips = REACTIONS.map(e => {
+                const keys = Object.keys(rx).filter(k => Array.isArray(rx[k]) && rx[k].includes(e));
+                if (!keys.length) return '';
+                const me = keys.includes(mine);
+                const names = keys.filter(k => k !== mine).map(k => personOf({ email: rxEmail(k) })?.name || rxEmail(k));
+                const list = names.length > 5 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} others` : names.join(', ');
+                const who = me ? (list ? `${list} and you` : 'You') : list;
+                const label = `${e} ${keys.length} ${keys.length === 1 ? 'reaction' : 'reactions'}${me ? ', including yours' : ''}`;
+                const cls = `cm-rx inline-flex items-center gap-1 h-[22px] px-2 rounded-full border text-[11px] font-semibold tabular-nums ${me ? 'bg-brand-50 border-brand-300 text-brand-700' : 'bg-slate-50 border-slate-200 text-slate-600'}`;
+                const inner = `<span class="text-[13px] leading-none" aria-hidden="true">${e}</span>${keys.length}`;
+                return can ? `<button type="button" class="${cls} hover:border-brand-400" data-emoji="${e}" aria-pressed="${me}" aria-label="${escapeHtml(label + (me ? ', press to remove' : ', press to add'))}" title="${escapeHtml(who + ' reacted with ' + e)}" onclick="cmReact('${ctx}', '${escapeHtml(c.id)}', this.dataset.emoji)" oncontextmenu="cmRxWho(event, this)">${inner}</button>`
+                    : `<span class="${cls}" data-emoji="${e}" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(who + ' reacted with ' + e)}">${inner}</span>`;
+            }).join('');
+            const add = can ? `<button type="button" class="cm-rx-add w-[22px] h-[22px] rounded-full border border-slate-200 bg-white text-slate-500 hover:text-brand-700 hover:border-brand-300 inline-flex items-center justify-center" aria-label="Add reaction" title="Add reaction" aria-haspopup="true" onclick="cmRxPicker(event, '${ctx}', '${escapeHtml(c.id)}')"><i class="ph ph-smiley text-[13px]" aria-hidden="true"></i></button>` : '';
+            return chips || add ? `<span class="cm-reactions inline-flex flex-wrap items-center gap-1 ${chips ? 'cm-has-rx' : ''}">${chips}${add}</span>` : '';
+        }
+        // Long-press on phones: who reacted (the title isn't shown on touch)
+        window.cmRxWho = function(ev, el) { ev.preventDefault(); showSaveStatus('info', el.title); };
+        let rxPickerFor = null;
+        window.cmRxPicker = function(ev, ctx, cid) {
+            ev.stopPropagation();
+            const btn = ev.currentTarget, box = document.getElementById('rx-picker');
+            if (rxPickerFor && rxPickerFor.cid === cid && rxPickerFor.ctx === ctx) { closeRxPicker(); return; }
+            const c = cmList(ctx).find(x => x.id === cid), mine = new Set((c?.reactions || {})[rxKey(myEmail())] || []);
+            rxPickerFor = { ctx, cid, btn };
+            const big = window.matchMedia('(max-width: 639px)').matches;
+            box.innerHTML = REACTIONS.map(e => `<button type="button" class="rx-pick ${big ? 'w-9 h-9' : 'w-8 h-8'} rounded-lg text-lg hover:bg-slate-100 focus:bg-slate-100 outline-none ${mine.has(e) ? 'bg-brand-50 ring-1 ring-brand-300' : ''}" data-emoji="${e}" aria-label="${e}${mine.has(e) ? ' (yours, press to remove)' : ''}" aria-pressed="${mine.has(e)}" onclick="cmReact('${ctx}', '${escapeHtml(cid)}', this.dataset.emoji); closeRxPicker()">${e}</button>`).join('');
+            box.classList.remove('hidden');
+            // C-3: below the button, left-aligned; flip up near the bottom, right-aligned near the right edge; always on screen
+            const b = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+            let left = b.left, top = b.bottom + 6;
+            if (left + w > vw - 8) left = Math.max(8, b.right - w);
+            if (left + w > vw - 8) left = Math.max(8, vw - 8 - w);
+            if (top + h > vh - 8) top = Math.max(8, b.top - 6 - h);
+            box.style.left = left + 'px'; box.style.top = top + 'px';
+            box.querySelector('.rx-pick')?.focus();
+        };
+        window.closeRxPicker = function(restore = true) {
+            const box = document.getElementById('rx-picker');
+            if (!box || box.classList.contains('hidden')) return;
+            box.classList.add('hidden');
+            if (restore && rxPickerFor?.btn?.isConnected) rxPickerFor.btn.focus();
+            rxPickerFor = null;
+        };
+        document.addEventListener('click', e => { if (!e.target.closest?.('#rx-picker, .cm-rx-add')) closeRxPicker(false); });
+        document.addEventListener('scroll', () => closeRxPicker(false), true);
+        document.addEventListener('keydown', e => {
+            const box = document.getElementById('rx-picker');
+            if (!box || box.classList.contains('hidden')) return;
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRxPicker(); return; }
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                const b = [...box.querySelectorAll('.rx-pick')], i = b.indexOf(document.activeElement);
+                b[(i + (e.key === 'ArrowRight' ? 1 : -1) + b.length) % b.length]?.focus(); e.preventDefault();
+            }
+        }, true);
+        // Toggle your reaction; saved as reactions.<your key> only (the rules allow nothing else), bell line on add (F-3)
+        window.cmReact = async function(ctx, cid, emoji) {
+            if (!REACTIONS.includes(emoji) || !cmCanReact(ctx)) return;
+            const { kind, roadmap, item } = cmCtx(ctx);
+            const c = cmList(ctx).find(x => x.id === cid);
+            if (!item || !c) return;
+            const key = rxKey(myEmail());
+            const before = (c.reactions || {})[key] || [];
+            const adding = !before.includes(emoji);
+            const after = adding ? REACTIONS.filter(e => before.includes(e) || e === emoji) : before.filter(e => e !== emoji);
+            const live = cmList(ctx);   // the same objects the list shows
+            const apply = list => { live.filter(x => x.id === cid).forEach(x => { x.reactions = { ...(x.reactions || {}), [key]: list }; }); cmRender(ctx); };
+            apply(after);
+            if (!useCloudPersistence || roadmap.isPreview) return;
+            const col = kind === 'feedback' ? 'feedback' : 'milestones';
+            const author = c.by?.email, label = kind === 'feedback' ? item.title : item.name;
+            const tell = adding && author && author !== myEmail() && !rxNotified.has(cid + '|' + emoji);
+            const ok = await commitBatch(batch => {
+                batch.update(wsRef('roadmaps', roadmap.id, col, item.id, 'comments', cid), { ['reactions.' + key]: after });
+                if (tell) notify(batch, author, 'reaction', { type: kind, id: item.id, label: clip(label, 200), roadmapId: roadmap.id }, clip(String(c.text || '').split('\n')[0], 200), { commentId: cid, detail: emoji });
+            }, 'save your reaction');
+            if (ok && tell) rxNotified.add(cid + '|' + emoji);
+            if (!ok) apply(before);
+        };
         // One level of threads: replies (any depth) sit under their top comment, oldest first; > 3 fold
         function cmThreadHtml(ctx, list) {
             const st = cmState[ctx];
@@ -5120,6 +5216,7 @@
                     : n.kind === 'assigned' ? `assigned you a task on ${label}`   // 2.15.0 (E-5)
                     : n.kind === 'added' ? `added you to ${label} ${t.role === 'owner' ? 'as Owner' : 'as a team member'}`   // 2.15.0 (E-6)
                     : n.kind === 'update' ? `<span aria-hidden="true">📣</span> published an update to ${label}`   // 2.21.0
+                    : n.kind === 'reaction' ? `reacted ${escapeHtml(n.detail || '')} to your comment on ${where}${label}`   // 2.24.0
 
                     : `commented on your ${t.type === 'feedback' ? 'feedback' : 'deliverable'} ${label}`;
                 const quote = n.kind === 'added' || n.kind === 'update' ? escapeHtml(n.text || '') : `"${escapeHtml(n.text || '')}"`;
@@ -7920,7 +8017,7 @@
             if (!to || to === myEmail() || personOf({ email: to }).noAccess) return;
             const id = newId('n');
             batch.set(wsRef('notifications', to, 'items', id), { at: serverTimestamp(), by: actor(), kind, target, text: clip(text, 200), read: false, ...extra });
-            batchMail?.push({ to, id });
+            if (kind !== 'reaction') batchMail?.push({ to, id });   // 2.24.0: reactions are bell only
         }
         async function relayEmails(items) {
             if (!EMAIL_RELAY_URL || !items.length) return;
@@ -12609,8 +12706,12 @@
             console.info(`MapIt v${version}${released ? ' (' + released + ')' : ''}`);
         }
 
-        // Restore a previous Google session on load; otherwise show the login gate
-        window.addEventListener('DOMContentLoaded', () => {
+        // Restore a previous Google session on load; otherwise show the login gate.
+        // 2.24.0: run now if the page has already loaded (a module can finish after DOMContentLoaded), else on the event; once.
+        let appStarted = false;
+        function startApp() {
+            if (appStarted) return;
+            appStarted = true;
             renderAppVersion();
             showLoginGate();
             if (!auth) return;
@@ -12636,7 +12737,9 @@
                     startFirebaseSession(user);
                 }
             });
-        });
+        }
+        if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', startApp);
+        else startApp();
     </script>
 </body>
 </html>
