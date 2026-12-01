@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.23.1" data-released="2026-11-30">
+    <meta name="mapit-version" content="2.23.2" data-released="2026-12-01">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -154,8 +154,6 @@
         .list-row.lr-compact .lr-month { display: inline; }
         .list-row.lr-mode-module { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "sub"; height: 48px; }
         .list-row.lr-mode-module .lr-sub { padding-left: 0; }
-        /* the sticky column header sits on top: snapped cards stop below it */
-        @media (min-width: 1280px) { #roadmap-scroll-wrapper:has(.list-columns-wrap) { scroll-padding-top: 48px; } }
         .list-columns.lr-cols-month { grid-template-columns: 18px 44px minmax(0, 1fr) 130px 60px 210px 84px 52px; }
         .list-columns.lr-cols-quarter { grid-template-columns: 18px 44px minmax(0, 1fr) 150px 64px 230px 52px; }
         .list-columns.lr-cols-module { grid-template-columns: minmax(0, 1fr) 120px 230px; }
@@ -588,6 +586,8 @@
                 <div id="sprints-board" class="sm:flex-1 sm:min-h-0 bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:overflow-y-auto custom-scrollbar"></div>
             </div>
 
+            <!-- 2.23.2: the view's column header sits outside the scrolling list, so nothing ever scrolls under it (desktop) -->
+            <div id="list-columns-bar" class="hidden shrink-0 -mb-2 relative" aria-hidden="true"></div>
             <!-- Scrollable Timeline Canvas -->
             <!-- scroll-pt keeps the top space when scroll-snap aligns a section (must match pt) -->
             <div id="roadmap-scroll-wrapper" class="sm:flex-1 bg-white rounded-2xl border border-slate-200 shadow-sm sm:overflow-y-auto custom-scrollbar snap-container relative p-4 pt-6 md:p-8 md:pt-10 scroll-pt-6 md:scroll-pt-10">
@@ -2862,6 +2862,8 @@
         function renderTimeline(items) {
             if (!roadmapContainer) return;
             applyPerspectiveLayout();
+            const oldBar = document.getElementById('list-columns-bar');   // 2.23.2: shown again below when this view has columns
+            oldBar?.classList.add('hidden'); oldBar?.classList.remove('xl:block');
             if (activePerspective === 'sprint') { loadSprintBoard(); return; }
             roadmapContainer.innerHTML = '';
             listKeys = new Map();
@@ -2904,7 +2906,14 @@
             }
 
             const colMode = { quarter: 'quarter', month: 'month', module: 'module' }[activePerspective];
-            if (colMode && roadmapContainer.querySelector('.list-row, .list-block')) roadmapContainer.insertAdjacentHTML('afterbegin', viewColumnsHtml(colMode, colMode !== 'module'));
+            const colBar = document.getElementById('list-columns-bar');
+            const showBar = !!colMode && !!roadmapContainer.querySelector('.list-row, .list-block');
+            if (colBar) {
+                colBar.innerHTML = showBar ? viewColumnsHtml(colMode) : '';
+                colBar.classList.add('hidden');   // phones and tablets: no column header (as before); desktop: xl:block
+                colBar.classList.toggle('xl:block', showBar);
+                if (showBar) { alignColumnsBar(); requestAnimationFrame(alignColumnsBar); }
+            }
             if (!roadmapContainer.children.length) {
                 roadmapContainer.innerHTML = `
                     <div class="text-center py-16 text-slate-500">
@@ -2957,16 +2966,27 @@
             quarter: ['#', 'Deliverable', 'Module', 'Month', 'Status'],
             module: ['Deliverable', 'Month', 'Status']
         };
-        // Sticky column header, once per view, lined up with the cards (the timeline labels take the left on md+)
-        function viewColumnsHtml(mode, withTimeline) {
+        // Column header, once per view (2.23.2: in #list-columns-bar above the list, never over it), lined up with the cards
+        function viewColumnsHtml(mode) {
             const cols = VIEW_COLS[mode];
             if (!cols) return '';
-            const spacer = withTimeline ? '<div class="hidden md:block w-20 shrink-0"></div><div class="hidden md:block w-5 shrink-0"></div>' : '';
             const lead = mode === 'module' ? '' : '<span></span>';
             const tail = mode === 'module' ? '' : '<span></span>';
-            return `<div class="list-columns-wrap sticky top-0 z-20 hidden xl:flex gap-3 pb-1 bg-white/95 backdrop-blur-sm" aria-hidden="true">${spacer}
-                <div class="list-columns lr-cols-${mode} flex-1 min-w-0 grid gap-2 px-3 py-1.5 border border-slate-200 border-l-[3px] rounded-xl bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">${lead}${cols.map(c => `<span>${c}</span>`).join('')}${tail}</div></div>`;
+            return `<div class="list-columns lr-cols-${mode} grid gap-2 px-3 py-1.5 border border-slate-200 border-l-[3px] rounded-xl bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">${lead}${cols.map(c => `<span>${c}</span>`).join('')}${tail}</div>`;
         }
+        // Line the bar's columns up with the first card in the list (timeline labels on the left, the scrollbar on the right)
+        function alignColumnsBar() {
+            const bar = document.getElementById('list-columns-bar');
+            const inner = bar?.firstElementChild;
+            if (!bar || !inner || getComputedStyle(bar).display === 'none') return;
+            const card = roadmapContainer?.querySelector('.list-section > div.flex-1, .list-section.border');
+            if (!card || !card.offsetParent) { inner.style.visibility = 'hidden'; return; }
+            const br = bar.getBoundingClientRect(), cr = card.getBoundingClientRect();
+            inner.style.visibility = '';
+            inner.style.marginLeft = Math.round(cr.left - br.left) + 'px';
+            inner.style.width = Math.round(cr.width) + 'px';
+        }
+        window.addEventListener('resize', () => requestAnimationFrame(alignColumnsBar));
         // Status in one piece (G-4): "✓ Done", or dot + word + bar + %; the stage line only in execution rows
         function doneHtml() { return '<span class="status-done text-xs font-semibold text-emerald-700 whitespace-nowrap">✓ Done</span>'; }
         function stateHtml(item, roadmap, warn = '') {
@@ -3561,6 +3581,11 @@
             const lines = [...(editorTableBody?.querySelectorAll('.editor-subline') || [])];
             if (!lines.length || !lines[0].offsetParent) return;
             const over = el => el.scrollWidth > el.clientWidth + 1;
+            // 2.23.2: the line clips only sideways, where scrollWidth can miss items running into the 3 px end room; measure the last item
+            const overLine = line => {
+                const cs = getComputedStyle(line), end = line.getBoundingClientRect().right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+                return [...line.children].some(c => c.offsetParent !== null && c.getBoundingClientRect().right > end + 0.5) || over(line);
+            };
             for (const line of lines) {
                 const status = line.querySelector('.editor-status');
                 const label = status?.firstElementChild?.lastChild;   // "Planned 25%" after the dot
@@ -3578,7 +3603,7 @@
                 }
                 // Over flag, sprint chips, stage name and effort give way to the line and to the full status
                 for (const p of parts.filter(p => p.dataset.fit <= 4)) {
-                    if (!over(line) && !(status && over(status))) break;
+                    if (!overLine(line) && !(status && over(status))) break;
                     p.classList.add('hidden');
                 }
                 // Still cut: the dot and the % only, never half a word (the full status stays in the tooltip), at full size
@@ -3590,13 +3615,13 @@
                     status.classList.add('shrink-0');
                 }
                 // People give way last, to the line only
-                for (const p of parts.filter(p => p.dataset.fit > 4)) { if (!over(line)) break; p.classList.add('hidden'); }
+                for (const p of parts.filter(p => p.dataset.fit > 4)) { if (!overLine(line)) break; p.classList.add('hidden'); }
                 // Then the At-risk pill keeps only its 🚩; last resort: the module name truncates further
-                if (over(line) && pill) pill.classList.add('risk-compact');
+                if (overLine(line) && pill) pill.classList.add('risk-compact');
                 // 2.23.1: then the month shortens ("Oct '26") and the status keeps its dot; the module never drops below ~2 letters + …
-                if (over(line) && month && /\d{4}$/.test(month.textContent)) { month.dataset.full = month.textContent; month.title = month.textContent.replace(/^·\s*/, ''); month.textContent = month.textContent.replace(/(\d{2})(\d{2})$/, "'$2"); }
-                if (over(line)) line.firstElementChild.style.minWidth = '2.25rem';
-                if (over(line) && label) { if (!status.dataset.full) { status.dataset.full = label.textContent; status.title = label.textContent.trim(); } label.textContent = ''; status.firstElementChild.setAttribute('aria-label', status.title); }
+                if (overLine(line) && month && /\d{4}$/.test(month.textContent)) { month.dataset.full = month.textContent; month.title = month.textContent.replace(/^·\s*/, ''); month.textContent = month.textContent.replace(/(\d{2})(\d{2})$/, "'$2"); }
+                if (overLine(line)) line.firstElementChild.style.minWidth = '2.25rem';
+                if (overLine(line) && label) { if (!status.dataset.full) { status.dataset.full = label.textContent; status.title = label.textContent.trim(); } label.textContent = ''; status.firstElementChild.setAttribute('aria-label', status.title); }
             }
         }
         let fitSublinesTimer = null;
