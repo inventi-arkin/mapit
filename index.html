@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.25.0" data-released="2026-12-02">
+    <meta name="mapit-version" content="2.25.1" data-released="2026-12-02">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -90,6 +90,29 @@
         .snap-item {
             scroll-snap-align: start;
         }
+        /* 2.25.1 Account panel (design/account-panel-tidy.md): rows, Workspace tiles, never taller than the window; a bottom sheet on phones */
+        #account-menu { max-height: calc(100dvh - 4.5rem); }
+        .acct-row { width: 100%; height: 2.5rem; display: flex; align-items: center; gap: .6rem; padding: 0 1rem; font-weight: 600; color: #334155; text-align: left; outline: none; }
+        .acct-row:hover, .acct-row:focus { background: #f8fafc; }
+        .acct-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .375rem; padding: 0 .75rem .625rem; }
+        .acct-tile { height: 4rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; border-radius: .75rem; background: #f8fafc; border: 1px solid #f1f5f9; font-size: 11px; font-weight: 600; color: #334155; outline: none; }
+        .acct-tile i { font-size: 1.25rem; }
+        .acct-tile:hover, .acct-tile:focus { background: #f0f7ff; border-color: #bae0fd; }
+        .acct-tiles.as-rows { display: block; padding: 0 0 .25rem; }
+        .acct-tiles.as-rows .acct-tile { width: 100%; height: 2.5rem; flex-direction: row; justify-content: flex-start; gap: .6rem; padding: 0 1rem; border: 0; border-radius: 0; background: transparent; font-size: .75rem; }
+        .acct-tiles.as-rows .acct-tile i { font-size: 1rem; }
+        .acct-tiles.as-rows .acct-tile:hover, .acct-tiles.as-rows .acct-tile:focus { background: #f8fafc; }
+        .acct-slide { animation: acct-slide .18s ease-out; }
+        @keyframes acct-slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+        @media (max-width: 639px) {
+            #account-menu { position: fixed; left: 0; right: 0 !important; top: auto; bottom: 0; width: auto; max-width: none; margin: 0; max-height: 88dvh; border-radius: 1rem 1rem 0 0; border-bottom: 0; animation: acct-up .2s ease-out; }
+            #account-menu .acct-foot { padding-bottom: calc(.75rem + env(safe-area-inset-bottom)); }
+            .acct-row, .acct-tiles.as-rows .acct-tile { height: 2.75rem; }
+            .acct-row { font-size: .8125rem; }
+            body.acct-open #main-app-header { z-index: 60; }   /* the sheet sits above the bottom nav */
+        }
+        @keyframes acct-up { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) { #account-menu, .acct-slide { animation: none; } }
         /* Role / read-only gating (Firestore rules enforce the same limits) */
         .read-only .editor-only,
         .no-edit-role .role-editor-only,
@@ -430,72 +453,89 @@
                     <span id="header-role-badge" class="hidden"></span>
                     <i class="ph-bold ph-caret-down text-xs text-slate-500" aria-hidden="true"></i>
                 </button>
-                <div id="account-menu" role="menu" aria-label="Account" class="hidden absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-1rem)] bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-40 text-xs">
-                    <!-- 2.17.0: photo, shown name and position; opens My profile -->
-                    <div id="account-profile-block" onclick="openMyProfile()" title="My profile" class="px-3 py-2 border-b border-slate-100 mb-1 flex items-start gap-2.5 cursor-pointer hover:bg-slate-50">
-                        <span id="account-avatar" class="shrink-0 mt-0.5"></span>
-                        <div class="min-w-0 flex-1">
-                            <div id="header-user-name" class="font-bold text-slate-900 truncate">Workspace User</div>
-                            <div id="header-user-position" class="hidden text-[11px] font-semibold text-slate-600 truncate"></div>
-                            <div id="header-user-email" class="text-[11px] text-slate-500 truncate">user@example.com</div>
-                            <div id="account-role-line" class="hidden mt-1.5 text-[11px] text-slate-600"></div>
+                <!-- 2.25.1: on phones the panel is a bottom sheet over a dimmed page (design/account-panel-tidy.md A-1) -->
+                <div id="account-backdrop" class="hidden sm:hidden fixed inset-0 z-[1] bg-slate-900/40" onclick="closeAccountMenu(true)" aria-hidden="true"></div>
+                <div id="account-menu" role="menu" aria-label="Account" class="hidden absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-1rem)] bg-white border border-slate-200 rounded-2xl shadow-2xl z-40 text-xs flex flex-col overflow-hidden">
+                    <div id="account-sheet-handle" class="sm:hidden relative h-6 flex items-center justify-center shrink-0 touch-none" onpointerdown="accountSheetDrag(event)">
+                        <span class="w-10 h-1 rounded-full bg-slate-300" aria-hidden="true"></span>
+                        <button type="button" onclick="closeAccountMenu(true)" aria-label="Close" class="absolute right-2 top-0.5 w-7 h-7 rounded-lg text-slate-400 hover:bg-slate-100 flex items-center justify-center"><i class="ph-bold ph-x" aria-hidden="true"></i></button>
+                    </div>
+                    <!-- 2.25.1 A-2: one identity card (photo, shown name, position + role, email); opens My profile -->
+                    <button type="button" role="menuitem" id="account-profile-block" onclick="openMyProfile()" aria-describedby="account-role-line" class="w-full shrink-0 flex items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 focus:bg-slate-50 outline-none">
+                        <span id="account-avatar" class="shrink-0"></span>
+                        <span class="min-w-0 flex-1">
+                            <span id="header-user-name" class="block text-sm font-black text-slate-900 truncate">Workspace User</span>
+                            <span class="flex items-center gap-1.5 min-w-0"><span id="header-user-position" class="hidden text-[11px] text-slate-500 truncate"></span><span id="account-role-chip" class="hidden"></span></span>
+                            <span id="header-user-email" class="block text-[11px] text-slate-400 truncate">user@example.com</span>
+                            <span id="account-role-line" class="sr-only"></span>
+                        </span>
+                        <span id="account-profile-edit" class="shrink-0 text-[11px] font-semibold text-brand-600 flex items-center gap-0.5">Edit<i class="ph-bold ph-caret-right" aria-hidden="true"></i></span>
+                    </button>
+                    <div id="account-pages" class="flex-1 min-h-0 overflow-y-auto custom-scrollbar border-t border-slate-100">
+                        <div id="account-page-main" class="py-1">
+                            <!-- A-3: you -->
+                            <button type="button" role="menuitem" id="my-deliverables-btn" onclick="openMyDeliverables()" class="acct-row">
+                                <i class="ph-bold ph-user-focus text-base text-brand-600" aria-hidden="true"></i><span class="flex-1">My deliverables</span>
+                                <span id="account-mine-count" class="text-[10px] font-bold px-1.5 rounded-full bg-brand-50 text-brand-700"></span>
+                            </button>
+                            <button type="button" role="menuitem" id="account-notify-row" aria-haspopup="true" onclick="openAccountNotify()" class="hidden acct-row">
+                                <i class="ph-bold ph-bell-simple text-base text-brand-600" aria-hidden="true"></i><span class="flex-1">Notifications</span>
+                                <span id="account-notify-summary" class="text-[11px] font-normal text-slate-400 truncate max-w-[9rem]"></span><i class="ph-bold ph-caret-right text-slate-400" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" role="menuitem" id="private-roadmaps-btn" onclick="closeAccountMenu(); openPrivateRoadmapsModal()" class="hidden acct-row">
+                                <i class="ph-bold ph-lock-simple text-base text-slate-500" aria-hidden="true"></i><span class="flex-1">Private roadmaps</span>
+                                <span id="account-private-count" class="text-[10px] font-bold px-1.5 rounded-full bg-brand-50 text-brand-700"></span>
+                            </button>
+                            <button type="button" role="menuitem" id="recycle-bin-btn" onclick="openRecycleBin()" class="hidden acct-row">
+                                <i class="ph-bold ph-trash text-base text-slate-500" aria-hidden="true"></i><span class="flex-1">Recycle Bin</span>
+                                <span id="account-bin-count" class="text-[10px] font-bold px-1.5 rounded-full bg-slate-100 text-slate-600"></span>
+                            </button>
+                            <!-- A-4: workspace tiles (3 or more; fewer show as rows) -->
+                            <div id="account-workspace" class="hidden border-t border-slate-100 mt-1">
+                                <p id="account-workspace-label" class="px-4 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Workspace</p>
+                                <div id="account-tiles" class="acct-tiles">
+                                    <button type="button" role="menuitem" id="users-btn" onclick="closeAccountMenu(); openUsersModal()" class="admin-only acct-tile"><i class="ph-bold ph-users-three text-indigo-600" aria-hidden="true"></i><span>Users</span></button>
+                                    <button type="button" role="menuitem" id="positions-btn" onclick="closeAccountMenu(); openPositionsWindow()" class="admin-only acct-tile"><i class="ph-bold ph-identification-badge text-indigo-600" aria-hidden="true"></i><span>Positions</span></button>
+                                    <button type="button" role="menuitem" id="assistant-settings-btn" onclick="openAssistSettings()" class="hidden acct-tile"><i class="ph-bold ph-sparkle text-violet-600" aria-hidden="true"></i><span>Assistant</span></button>
+                                    <button type="button" role="menuitem" id="dashboard-settings-btn" onclick="openDashboardSettings()" class="admin-only acct-tile"><i class="ph-bold ph-squares-four text-indigo-600" aria-hidden="true"></i><span>Dashboard</span></button>
+                                    <button type="button" role="menuitem" id="workflow-btn" onclick="openWorkflowSettings()" class="hidden acct-tile"><i class="ph-bold ph-flow-arrow text-indigo-600" aria-hidden="true"></i><span>Workflow</span></button>
+                                    <button type="button" role="menuitem" id="sprints-btn" onclick="openSprintsWindow()" class="hidden acct-tile"><i class="ph-bold ph-calendar-dots text-indigo-600" aria-hidden="true"></i><span>Sprints</span></button>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- A-5: Notifications page (email 2.15.0; sound and desktop pop-ups 2.25.0, per device) -->
+                        <div id="account-page-notify" class="hidden acct-slide">
+                            <div class="flex items-center gap-1 px-2 py-1.5 border-b border-slate-100">
+                                <button type="button" role="menuitem" id="account-notify-back" onclick="closeAccountNotify()" aria-label="Back to account menu" class="w-8 h-8 rounded-lg hover:bg-slate-100 focus:bg-slate-100 outline-none flex items-center justify-center text-slate-600"><i class="ph-bold ph-caret-left" aria-hidden="true"></i></button>
+                                <h4 class="text-sm font-black text-slate-900">Notifications</h4>
+                            </div>
+                            <div class="py-1">
+                                <button type="button" role="menuitemcheckbox" aria-checked="true" id="email-notify-btn" onclick="toggleEmailNotify()" class="hidden w-full flex items-start gap-2.5 px-4 py-2.5 text-left hover:bg-slate-50 focus:bg-slate-50 outline-none">
+                                    <i id="email-notify-icon" class="ph-bold ph-envelope-simple text-base text-brand-600 mt-0.5" aria-hidden="true"></i>
+                                    <span class="flex-1 min-w-0"><span class="block font-semibold text-slate-700">Email</span><span id="email-notify-line" class="block text-[11px] font-normal text-slate-500 truncate"></span></span>
+                                    <span class="sw !h-auto !p-0 !border-0 !bg-transparent mt-0.5" aria-hidden="true"><span class="track"><span class="knob"></span></span></span>
+                                </button>
+                                <button type="button" role="menuitemcheckbox" aria-checked="true" id="sound-notify-btn" onclick="toggleNotifySound()" class="hidden w-full flex items-start gap-2.5 px-4 py-2.5 text-left hover:bg-slate-50 focus:bg-slate-50 outline-none">
+                                    <i id="sound-notify-icon" class="ph-bold ph-bell-ringing text-base text-brand-600 mt-0.5" aria-hidden="true"></i>
+                                    <span class="flex-1 min-w-0"><span class="block font-semibold text-slate-700">Sound</span><span id="sound-notify-line" class="block text-[11px] font-normal text-slate-500 truncate"></span></span>
+                                    <span class="sw !h-auto !p-0 !border-0 !bg-transparent mt-0.5" aria-hidden="true"><span class="track"><span class="knob"></span></span></span>
+                                </button>
+                                <button type="button" role="menuitemcheckbox" aria-checked="false" id="popup-notify-btn" onclick="toggleDesktopNotify()" class="hidden w-full flex items-start gap-2.5 px-4 py-2.5 text-left hover:bg-slate-50 focus:bg-slate-50 outline-none">
+                                    <i id="popup-notify-icon" class="ph-bold ph-desktop text-base text-slate-400 mt-0.5" aria-hidden="true"></i>
+                                    <span class="flex-1 min-w-0"><span class="block font-semibold text-slate-700">Desktop pop-ups</span><span id="popup-notify-line" class="block text-[11px] font-normal text-slate-500 truncate"></span></span>
+                                    <span class="sw !h-auto !p-0 !border-0 !bg-transparent mt-0.5" aria-hidden="true"><span class="track"><span class="knob"></span></span></span>
+                                </button>
+                            </div>
+                            <p id="account-notify-note" class="px-4 pb-3 text-[10px] text-slate-400">Sound and pop-ups are saved on this device.</p>
                         </div>
                     </div>
-                    <button type="button" role="menuitem" id="my-profile-btn" onclick="openMyProfile()" class="hidden w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i class="ph-bold ph-user-circle text-base text-brand-600" aria-hidden="true"></i> My profile
-                    </button>
-                    <button type="button" role="menuitem" id="my-deliverables-btn" onclick="openMyDeliverables()" class="w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i class="ph-bold ph-user-focus text-base text-brand-600" aria-hidden="true"></i> My deliverables
-                        <span id="account-mine-count" class="ml-auto text-[10px] font-bold px-1.5 rounded-full bg-brand-50 text-brand-700"></span>
-                    </button>
-                    <!-- 2.15.0: email notifications on/off (hidden until the relay is set up) -->
-                    <button type="button" role="menuitemcheckbox" aria-checked="true" id="email-notify-btn" onclick="toggleEmailNotify()" class="hidden w-full flex items-start gap-2 px-3 py-2 text-left hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i id="email-notify-icon" class="ph-bold ph-envelope-simple text-base text-brand-600 mt-0.5" aria-hidden="true"></i>
-                        <span class="flex-1 min-w-0"><span class="block font-semibold text-slate-700">Email notifications</span><span id="email-notify-line" class="block text-[11px] font-normal text-slate-500 truncate"></span></span>
-                        <span class="sw !h-auto !p-0 !border-0 !bg-transparent mt-0.5" aria-hidden="true"><span class="track"><span class="knob"></span></span></span>
-                    </button>
-                    <!-- 2.25.0: notification sound and desktop pop-ups (per device; specs/notification-badge-sound.md N-4) -->
-                    <button type="button" role="menuitemcheckbox" aria-checked="true" id="sound-notify-btn" onclick="toggleNotifySound()" class="hidden w-full flex items-start gap-2 px-3 py-2 text-left hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i id="sound-notify-icon" class="ph-bold ph-bell-ringing text-base text-brand-600 mt-0.5" aria-hidden="true"></i>
-                        <span class="flex-1 min-w-0"><span class="block font-semibold text-slate-700">Notification sound</span><span id="sound-notify-line" class="block text-[11px] font-normal text-slate-500 truncate"></span></span>
-                        <span class="sw !h-auto !p-0 !border-0 !bg-transparent mt-0.5" aria-hidden="true"><span class="track"><span class="knob"></span></span></span>
-                    </button>
-                    <button type="button" role="menuitemcheckbox" aria-checked="false" id="popup-notify-btn" onclick="toggleDesktopNotify()" class="hidden w-full flex items-start gap-2 px-3 py-2 text-left hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i id="popup-notify-icon" class="ph-bold ph-desktop text-base text-slate-400 mt-0.5" aria-hidden="true"></i>
-                        <span class="flex-1 min-w-0"><span class="block font-semibold text-slate-700">Desktop notifications</span><span id="popup-notify-line" class="block text-[11px] font-normal text-slate-500 truncate"></span></span>
-                        <span class="sw !h-auto !p-0 !border-0 !bg-transparent mt-0.5" aria-hidden="true"><span class="track"><span class="knob"></span></span></span>
-                    </button>
-                    <p id="account-workspace-label" class="hidden px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-t border-slate-100 mt-1">Workspace</p>
-                    <button type="button" role="menuitem" id="users-btn" onclick="closeAccountMenu(); openUsersModal()" class="admin-only w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i class="ph-bold ph-users-three text-base text-indigo-600" aria-hidden="true"></i> Users
-                    </button>
-                    <button type="button" role="menuitem" id="positions-btn" onclick="closeAccountMenu(); openPositionsWindow()" class="admin-only w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i class="ph-bold ph-identification-badge text-base text-indigo-600" aria-hidden="true"></i> Positions…
-                    </button>
-                    <button type="button" role="menuitem" id="assistant-settings-btn" onclick="openAssistSettings()" class="hidden w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <span class="text-base w-4 text-center" aria-hidden="true">✨</span> Assistant…
-                    </button>
-                    <button type="button" role="menuitem" id="dashboard-settings-btn" onclick="openDashboardSettings()" class="admin-only w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i class="ph-bold ph-squares-four text-base text-indigo-600" aria-hidden="true"></i> Dashboard…
-                    </button>
-                    <button type="button" role="menuitem" id="workflow-btn" onclick="openWorkflowSettings()" class="hidden w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i class="ph-bold ph-flow-arrow text-base text-indigo-600" aria-hidden="true"></i> Workflow
-                    </button>
-                    <button type="button" role="menuitem" id="sprints-btn" onclick="openSprintsWindow()" class="hidden w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i class="ph-bold ph-calendar-dots text-base text-indigo-600" aria-hidden="true"></i> Sprints
-                    </button>
-                    <button type="button" role="menuitem" id="private-roadmaps-btn" onclick="closeAccountMenu(); openPrivateRoadmapsModal()" class="hidden w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i class="ph-bold ph-lock-simple text-base text-brand-600" aria-hidden="true"></i> Private roadmaps
-                        <span id="account-private-count" class="ml-auto text-[10px] font-bold px-1.5 rounded-full bg-brand-50 text-brand-700"></span>
-                    </button>
-                    <button type="button" role="menuitem" id="recycle-bin-btn" onclick="openRecycleBin()" class="hidden w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i class="ph-bold ph-trash text-base text-slate-500" aria-hidden="true"></i> Recycle Bin
-                        <span id="account-bin-count" class="ml-auto text-[10px] font-bold px-1.5 rounded-full bg-slate-100 text-slate-600"></span>
-                    </button>
-                    <button type="button" role="menuitem" id="account-signout" onclick="closeAccountMenu(); handleSignOut()" class="w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none">
-                        <i class="ph-bold ph-sign-out text-base" aria-hidden="true"></i> Sign out
-                    </button>
-                    <p class="px-3 pt-1.5 pb-0.5 border-t border-slate-100 mt-1 text-[10px] text-slate-400">MapIt <span data-app-version></span><span id="backend-status"></span></p>
+                    <!-- A-6: Sign out (rose on hover / press) and the version, always visible -->
+                    <div class="shrink-0 mt-1 border-t border-slate-100 flex items-center justify-between gap-2 px-2 pt-1 pb-1.5 acct-foot">
+                        <button type="button" role="menuitem" id="account-signout" onclick="closeAccountMenu(); handleSignOut()" class="flex items-center gap-2 px-2 h-9 rounded-lg font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 focus:bg-rose-50 focus:text-rose-700 active:bg-rose-100 outline-none">
+                            <i class="ph-bold ph-sign-out text-base" aria-hidden="true"></i> Sign out
+                        </button>
+                        <p class="pr-2 text-[10px] text-slate-400 truncate">MapIt <span data-app-version></span><span id="backend-status"></span></p>
+                    </div>
                 </div>
             </div>
 
@@ -1101,36 +1141,37 @@
                 <button type="button" onclick="closeMyProfile()" data-dialog-close aria-label="Close" class="text-slate-500 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100"><i class="ph-bold ph-x text-base"></i></button>
             </div>
             <div class="p-5 space-y-4 text-xs overflow-y-auto custom-scrollbar flex-1">
-                <div class="flex flex-col items-center gap-2">
-                    <div id="profile-photo-box" class="relative w-24 h-24 rounded-full overflow-hidden touch-none select-none" onpointerdown="profileDragStart(event)" aria-label="Your photo"></div>
-                    <div class="flex flex-wrap justify-center gap-1.5">
-                        <label class="ctl ctl-quiet cursor-pointer"><i class="ph-bold ph-upload-simple" aria-hidden="true"></i>Upload photo<input type="file" id="profile-photo-input" accept="image/jpeg,image/png,image/webp" class="sr-only" onchange="profilePickPhoto(this)"></label>
-                        <button type="button" id="profile-google-btn" onclick="profileUseGoogle()" class="ctl ctl-quiet"><i class="ph ph-google-logo" aria-hidden="true"></i>Use Google photo</button>
-                        <button type="button" id="profile-remove-btn" onclick="profileRemovePhoto()" class="ctl ctl-quiet"><i class="ph ph-x-circle" aria-hidden="true"></i>Remove</button>
+                <!-- 2.25.1 P-1 (design/account-panel-tidy.md): one header card: photo beside your Google name and email -->
+                <div class="flex items-start gap-4">
+                    <div id="profile-photo-box" class="relative w-[72px] h-[72px] shrink-0 rounded-full overflow-hidden touch-none select-none" onpointerdown="profileDragStart(event)" aria-label="Your photo"></div>
+                    <div class="min-w-0 flex-1 pt-1">
+                        <p id="profile-fullname" class="text-sm font-black text-slate-900 break-words"></p>
+                        <p id="profile-email" class="text-[11px] text-slate-500 break-all"></p>
+                        <p class="text-[10px] text-slate-400">From your Google account</p>
+                        <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-semibold text-brand-700">
+                            <label class="cursor-pointer inline-flex items-center gap-1 py-0.5 hover:underline focus-within:underline"><i class="ph-bold ph-upload-simple" aria-hidden="true"></i>Upload<input type="file" id="profile-photo-input" accept="image/jpeg,image/png,image/webp" class="sr-only" onchange="profilePickPhoto(this)"></label>
+                            <button type="button" id="profile-google-btn" onclick="profileUseGoogle()" class="inline-flex items-center gap-1 py-0.5 hover:underline disabled:text-slate-400 disabled:no-underline"><i class="ph ph-google-logo" aria-hidden="true"></i>Google photo</button>
+                            <button type="button" id="profile-remove-btn" onclick="profileRemovePhoto()" class="inline-flex items-center gap-1 py-0.5 hover:underline disabled:hidden"><i class="ph ph-x-circle" aria-hidden="true"></i>Remove</button>
+                        </div>
+                        <label id="profile-zoom-wrap" class="hidden mt-2 flex items-center gap-2 text-[11px] text-slate-500">Zoom <input type="range" id="profile-zoom" min="1" max="3" step="0.05" value="1" oninput="profileZoom(this.value)" class="flex-1 min-w-0"></label>
+                        <p id="profile-photo-note" class="hidden mt-1 text-[10px] text-slate-400"></p>
+                        <p id="profile-photo-error" class="hidden mt-1 text-[11px] font-semibold text-rose-600" role="alert"></p>
                     </div>
-                    <label id="profile-zoom-wrap" class="hidden flex items-center gap-2 text-[11px] text-slate-500 w-56">Zoom <input type="range" id="profile-zoom" min="1" max="3" step="0.05" value="1" oninput="profileZoom(this.value)" class="flex-1"></label>
-                    <p id="profile-photo-note" class="hidden text-[10px] text-slate-400"></p>
-                    <p id="profile-photo-error" class="hidden text-[11px] font-semibold text-rose-600" role="alert"></p>
                 </div>
                 <div>
                     <label for="profile-nickname" class="flex justify-between text-[11px] font-bold text-slate-600 mb-1">Nickname <span id="profile-nickname-count" class="font-normal text-slate-400">0/40</span></label>
-                    <input type="text" id="profile-nickname" maxlength="40" autocomplete="nickname" oninput="profileNickInput(this.value)" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-brand-500 outline-none">
-                    <p id="profile-nickname-help" class="text-[10px] text-slate-400 mt-1">Shown instead of your full name. People still see your full name when they hover.</p>
+                    <input type="text" id="profile-nickname" maxlength="40" autocomplete="nickname" oninput="profileNickInput(this.value)" aria-describedby="profile-nickname-help" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-brand-500 outline-none">
+                    <p id="profile-nickname-help" class="text-[10px] text-slate-400 mt-1">Shown instead of your full name.</p>
                 </div>
                 <div>
                     <label for="profile-position" class="block text-[11px] font-bold text-slate-600 mb-1">Position</label>
                     <select id="profile-position" onchange="profileSetPosition(this.value)" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:border-brand-500 outline-none disabled:bg-slate-50"></select>
-                    <p id="profile-position-help" class="text-[10px] text-slate-400 mt-1">Positions come from the list Admins keep.</p>
+                    <p id="profile-position-help" class="hidden text-[10px] text-slate-400 mt-1"></p>
                 </div>
-                <div class="grid grid-cols-2 gap-3 text-[11px]">
-                    <div><span class="block font-bold text-slate-600">Full name</span><span id="profile-fullname" class="text-slate-500 break-words"></span></div>
-                    <div><span class="block font-bold text-slate-600">Email</span><span id="profile-email" class="text-slate-500 break-all"></span></div>
-                    <p class="col-span-2 -mt-2 text-[10px] text-slate-400">From your Google account</p>
-                </div>
-                <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">How others see you</p>
+                <div class="pt-3 border-t border-slate-100">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Others see you as</p>
                     <div id="profile-preview" class="flex items-center gap-2"></div>
-                    <p class="text-[10px] text-slate-500 mt-2">Hover: <span id="profile-preview-hover" class="px-1.5 py-0.5 rounded bg-slate-800 text-white"></span></p>
+                    <p class="mt-1.5 text-[10px] text-slate-400 flex items-center gap-1"><i class="ph ph-info" aria-hidden="true"></i>Hover: <span id="profile-preview-hover"></span></p>
                 </div>
             </div>
             <div class="px-5 py-3 border-t border-slate-100 flex justify-end gap-2 shrink-0">
@@ -2475,6 +2516,11 @@
                     badge.className = `text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${style[1]}`;
                     badge.title = style[2];
                 }
+                const chip = document.getElementById('account-role-chip');   // 2.25.1: the same badge in the identity card
+                if (chip) {
+                    chip.classList.toggle('hidden', !style);
+                    if (style) { chip.textContent = style[0]; chip.className = `shrink-0 text-[9px] font-bold uppercase tracking-wide px-1.5 py-px rounded-md border ${style[1]}`; chip.title = style[2]; }
+                }
             }
 
             const active = getActiveRoadmap();
@@ -2496,17 +2542,9 @@
             const binCount = binEntries().length;
             const binVisible = !!myRole && (canEdit() || binCount > 0);
             document.getElementById('recycle-bin-btn')?.classList.toggle('hidden', !binVisible);
-            document.getElementById('account-workspace-label')?.classList.toggle('hidden', !(isAdmin() || canEditWorkflow() || canEditSprints() || binVisible || privateRoadmaps.length));
+            layoutAccountTiles();
             const binCountEl = document.getElementById('account-bin-count');
             if (binCountEl) { binCountEl.textContent = binCount || ''; binCountEl.classList.toggle('hidden', !binCount); }
-            // The divider above Sign out only when Users / Private roadmaps / Recycle Bin are shown
-            const signOut = document.getElementById('account-signout');
-            if (signOut) {
-                const tools = isAdmin() || privateRoadmaps.length > 0 || binVisible || canEditWorkflow();
-                signOut.classList.toggle('border-t', tools);
-                signOut.classList.toggle('border-slate-100', tools);
-                signOut.classList.toggle('mt-1', tools);
-            }
         }
 
         // Read-only bar (preview / deleted roadmap) and the "private roadmaps" banner above the views
@@ -11134,7 +11172,33 @@
                 document.getElementById('popup-notify-icon').className = `ph-bold ${on ? 'ph-desktop text-brand-600' : 'ph-desktop text-slate-400'} text-base mt-0.5`;
                 document.getElementById('popup-notify-line').textContent = on ? 'On · while MapIt is open' : perm === 'denied' && popupsWanted() ? 'Blocked by the browser' : 'Off';
             }
+            renderAccountNotifyRow();
         }
+        // 2.25.1 (design/account-panel-tidy.md A-5): the three switches sit on their own page behind "Notifications ›"
+        function renderAccountNotifyRow() {
+            const sws = [['email-notify-btn', 'Email'], ['sound-notify-btn', 'Sound'], ['popup-notify-btn', 'Pop-ups']].map(([id, label]) => [document.getElementById(id), label]).filter(([b]) => b && !b.classList.contains('hidden'));
+            const row = document.getElementById('account-notify-row');
+            if (!row) return;
+            row.classList.toggle('hidden', !sws.length);
+            const on = sws.filter(([b]) => b.getAttribute('aria-checked') === 'true').map(([, l]) => l);
+            document.getElementById('account-notify-summary').textContent = !on.length ? 'All off' : on.length === 1 && sws.length > 1 ? `${on[0]} only` : on.join(' · ');
+            document.getElementById('account-notify-note')?.classList.toggle('hidden', !sws.some(([b]) => b.id !== 'email-notify-btn'));
+            if (!sws.length && !document.getElementById('account-page-notify')?.classList.contains('hidden')) closeAccountNotify();
+        }
+        window.openAccountNotify = function(focusId) {
+            renderNotifySwitches();
+            document.getElementById('account-page-main')?.classList.add('hidden');
+            document.getElementById('account-page-notify')?.classList.remove('hidden');
+            const pages = document.getElementById('account-pages'); if (pages) pages.scrollTop = 0;
+            (document.getElementById(focusId || '') || accountMenuItems().find(el => el.getAttribute('role') === 'menuitemcheckbox'))?.focus();
+        };
+        window.closeAccountNotify = function(focusRow = true) {
+            const page = document.getElementById('account-page-notify');
+            if (!page || page.classList.contains('hidden')) return;
+            page.classList.add('hidden');
+            document.getElementById('account-page-main')?.classList.remove('hidden');
+            if (focusRow) document.getElementById('account-notify-row')?.focus();
+        };
         window.toggleNotifySound = function() {
             const next = !soundOn();
             try { localStorage.setItem('mapit.sound', next ? 'on' : 'off'); } catch (e) { /* private mode */ }
@@ -11168,7 +11232,7 @@
         window.openEmailSetting = function() {
             closeActivityPanel(false, false);
             // After this click is done, or the menu's "click outside closes it" handler would shut it again
-            setTimeout(() => { openAccountMenu(); document.getElementById('email-notify-btn')?.focus(); }, 0);
+            setTimeout(() => { openAccountMenu(); openAccountNotify('email-notify-btn'); }, 0);
         };
         // =======================================================
         // STAKEHOLDER DASHBOARD, PHASE 0 (2.19.0, specs/stakeholder-dashboard.md, design/dashboard-phase0.md)
@@ -12441,8 +12505,8 @@
             const pos = document.getElementById('header-user-position');
             if (pos) { pos.textContent = p?.position || ''; pos.classList.toggle('hidden', !p?.position); }
             const av = document.getElementById('account-avatar');
-            if (av) av.innerHTML = avatarHtml({ email: myEmail() }, '', 'md');
-            document.getElementById('my-profile-btn')?.classList.toggle('hidden', !useCloudPersistence);
+            if (av) av.innerHTML = avatarHtml({ email: myEmail() }, '', 'md').replace('w-6 h-6 text-[10px]', 'w-11 h-11 text-sm');
+            document.getElementById('account-profile-edit')?.classList.toggle('hidden', !useCloudPersistence);
             renderAssistButton();
         }
 
@@ -12493,7 +12557,7 @@
             const count = document.getElementById('profile-nickname-count');
             if (count) count.textContent = `${d.nickname.length}/40`;
             const help = document.getElementById('profile-nickname-help'), nickInput = document.getElementById('profile-nickname');
-            if (help) { help.textContent = nickBad ? "Use 2–40 letters, spaces, . ' or -" : 'Shown instead of your full name. People still see your full name when they hover.'; help.classList.toggle('text-rose-600', nickBad); help.classList.toggle('text-slate-400', !nickBad); }
+            if (help) { help.textContent = nickBad ? "Use 2–40 letters, spaces, . ' or -" : 'Shown instead of your full name.'; help.classList.toggle('text-rose-600', nickBad); help.classList.toggle('text-slate-400', !nickBad); }
             nickInput?.classList.toggle('border-rose-400', nickBad);
             nickInput?.setAttribute('placeholder', d.fullName.split(/\s+/)[0] || '');
             const sel = document.getElementById('profile-position');
@@ -12503,7 +12567,8 @@
                 sel.disabled = !positionsList.length;
             }
             const ph = document.getElementById('profile-position-help');
-            if (ph) ph.innerHTML = positionsList.length ? 'Positions come from the list Admins keep.' : `No positions yet. An Admin adds them in ${isAdmin() ? '<button type="button" onclick="closeMyProfile(); openPositionsWindow()" class="font-semibold text-brand-700 hover:underline">Positions…</button>' : 'Positions…'}`;
+            if (ph) ph.classList.toggle('hidden', !!positionsList.length);
+            if (ph) ph.innerHTML = positionsList.length ? '' : `No positions yet. An Admin adds them in ${isAdmin() ? '<button type="button" onclick="closeMyProfile(); openPositionsWindow()" class="font-semibold text-brand-700 hover:underline">Positions…</button>' : 'Positions…'}`;
             document.getElementById('profile-fullname').textContent = d.fullName;
             document.getElementById('profile-email').textContent = myEmail();
             const prev = document.getElementById('profile-preview');
@@ -12542,7 +12607,7 @@
         function profileCrop() {
             const d = profileDraft, im = d?.img;
             if (!im) return;
-            const w = im.naturalWidth, h = im.naturalHeight, side = Math.min(w, h) / d.zoom, k = side / 96;
+            const w = im.naturalWidth, h = im.naturalHeight, side = Math.min(w, h) / d.zoom, k = side / (document.getElementById('profile-photo-box')?.offsetWidth || 72);
             const sx = Math.max(0, Math.min(w - side, (w - side) / 2 - d.dx * k)), sy = Math.max(0, Math.min(h - side, (h - side) / 2 - d.dy * k));
             d.dx = ((w - side) / 2 - sx) / k; d.dy = ((h - side) / 2 - sy) / k;   // can't drag the photo out of the circle
             const c = document.createElement('canvas');
@@ -12701,11 +12766,17 @@
             if (!menu) return;
             applyRoleUI();
             renderAssistButton();
+            layoutAccountTiles();
+            closeAccountNotify(false);
             menu.classList.remove('hidden');
+            // 2.25.1: phones get a bottom sheet over a dimmed page (above the bottom nav)
+            const sheet = matchMedia('(max-width: 639px)').matches;
+            document.getElementById('account-backdrop')?.classList.toggle('hidden', !sheet);
+            document.body.classList.toggle('acct-open', sheet);
             // 2.14.2: on a very narrow screen the chip sits left of the edge; keep the menu on screen
             menu.style.right = '';
             const left = menu.getBoundingClientRect().left;
-            if (left < 8) menu.style.right = `${left - 8}px`;
+            if (!sheet && left < 8) menu.style.right = `${left - 8}px`;
             document.getElementById('header-user-badge')?.setAttribute('aria-expanded', 'true');
             accountMenuItems()[0]?.focus();
         };
@@ -12714,6 +12785,8 @@
             const menu = document.getElementById('account-menu');
             if (!menu || menu.classList.contains('hidden')) return;
             menu.classList.add('hidden');
+            document.getElementById('account-backdrop')?.classList.add('hidden');
+            document.body.classList.remove('acct-open');
             const chip = document.getElementById('header-user-badge');
             chip?.setAttribute('aria-expanded', 'false');
             if (returnFocus) chip?.focus();
@@ -12739,11 +12812,31 @@
             } else if (e.key === 'Escape') {
                 e.preventDefault();
                 e.stopPropagation();
-                closeAccountMenu(true);
+                if (!document.getElementById('account-page-notify').classList.contains('hidden')) closeAccountNotify();   // 2.25.1: back first, then close
+                else closeAccountMenu(true);
+            } else if (e.key === 'ArrowRight' && document.activeElement?.id === 'account-notify-row') {
+                e.preventDefault();
+                openAccountNotify();
+            } else if ((e.key === 'ArrowLeft' || e.key === 'Backspace') && !document.getElementById('account-page-notify').classList.contains('hidden')) {
+                e.preventDefault();
+                closeAccountNotify();
             } else if (e.key === 'Tab') {
                 closeAccountMenu();
             }
         });
+        // 2.25.1 A-4: Workspace tiles in a 3-column grid; 1–2 of them show as plain rows, none hides the section
+        function layoutAccountTiles() {
+            const tiles = [...document.querySelectorAll('#account-tiles .acct-tile')].filter(t => !t.classList.contains('hidden') && !(t.classList.contains('admin-only') && !isAdmin()));
+            document.getElementById('account-workspace')?.classList.toggle('hidden', !tiles.length);
+            document.getElementById('account-tiles')?.classList.toggle('as-rows', tiles.length < 3);
+        }
+        // Swipe the sheet's handle down to close it (phones)
+        window.accountSheetDrag = function(e) {
+            if (e.target.closest('button')) return;
+            const y0 = e.clientY;
+            const up = (ev) => { removeEventListener('pointerup', up); if (ev.clientY - y0 > 50) closeAccountMenu(true); };
+            addEventListener('pointerup', up);
+        };
 
         // A click anywhere outside the chip and menu closes it
         document.addEventListener('click', (e) => {
