@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.24.2" data-released="2026-12-01">
+    <meta name="mapit-version" content="2.25.0" data-released="2026-12-02">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -452,6 +452,17 @@
                     <button type="button" role="menuitemcheckbox" aria-checked="true" id="email-notify-btn" onclick="toggleEmailNotify()" class="hidden w-full flex items-start gap-2 px-3 py-2 text-left hover:bg-slate-50 focus:bg-slate-50 outline-none">
                         <i id="email-notify-icon" class="ph-bold ph-envelope-simple text-base text-brand-600 mt-0.5" aria-hidden="true"></i>
                         <span class="flex-1 min-w-0"><span class="block font-semibold text-slate-700">Email notifications</span><span id="email-notify-line" class="block text-[11px] font-normal text-slate-500 truncate"></span></span>
+                        <span class="sw !h-auto !p-0 !border-0 !bg-transparent mt-0.5" aria-hidden="true"><span class="track"><span class="knob"></span></span></span>
+                    </button>
+                    <!-- 2.25.0: notification sound and desktop pop-ups (per device; specs/notification-badge-sound.md N-4) -->
+                    <button type="button" role="menuitemcheckbox" aria-checked="true" id="sound-notify-btn" onclick="toggleNotifySound()" class="hidden w-full flex items-start gap-2 px-3 py-2 text-left hover:bg-slate-50 focus:bg-slate-50 outline-none">
+                        <i id="sound-notify-icon" class="ph-bold ph-bell-ringing text-base text-brand-600 mt-0.5" aria-hidden="true"></i>
+                        <span class="flex-1 min-w-0"><span class="block font-semibold text-slate-700">Notification sound</span><span id="sound-notify-line" class="block text-[11px] font-normal text-slate-500 truncate"></span></span>
+                        <span class="sw !h-auto !p-0 !border-0 !bg-transparent mt-0.5" aria-hidden="true"><span class="track"><span class="knob"></span></span></span>
+                    </button>
+                    <button type="button" role="menuitemcheckbox" aria-checked="false" id="popup-notify-btn" onclick="toggleDesktopNotify()" class="hidden w-full flex items-start gap-2 px-3 py-2 text-left hover:bg-slate-50 focus:bg-slate-50 outline-none">
+                        <i id="popup-notify-icon" class="ph-bold ph-desktop text-base text-slate-400 mt-0.5" aria-hidden="true"></i>
+                        <span class="flex-1 min-w-0"><span class="block font-semibold text-slate-700">Desktop notifications</span><span id="popup-notify-line" class="block text-[11px] font-normal text-slate-500 truncate"></span></span>
                         <span class="sw !h-auto !p-0 !border-0 !bg-transparent mt-0.5" aria-hidden="true"><span class="track"><span class="knob"></span></span></span>
                     </button>
                     <p id="account-workspace-label" class="hidden px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-t border-slate-100 mt-1">Workspace</p>
@@ -2644,6 +2655,7 @@
             }
             if (mobileNav) mobileNav.classList.remove('hidden');
             roadmapsBar?.classList.remove('hidden');
+            renderNotifySwitches();   // 2.25.0
             currentView = 'roadmap';
             switchView('roadmap');
             // 2.20.0: Executives and Viewers land on the Dashboard once their role, position and settings are known (N-1)
@@ -5217,6 +5229,7 @@
             if (!useCloudPersistence || !myEmail() || !myRole || myRole === 'blocked') return;
             forYouUnsub = onSnapshot(query(wsCollection('notifications', myEmail(), 'items'), orderBy('at', 'desc'), limit(50)), snap => {
                 forYou = snap.docs.map(d => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id }));
+                onForYouArrivals(forYou);   // 2.25.0
                 updateBellCount();
                 if (activityViewOpen()) renderForYou();
             }, err => console.warn('Notifications unavailable:', err));
@@ -5227,7 +5240,7 @@
                 scheduleRender();
             }, err => console.warn('Comments seen state unavailable:', err));
         }
-        function stopForYou() { forYouUnsub?.(); seenUnsub?.(); forYouUnsub = seenUnsub = null; forYou = []; seenMap = new Map(); }
+        function stopForYou() { forYouUnsub?.(); seenUnsub?.(); forYouUnsub = seenUnsub = null; forYou = []; seenMap = new Map(); forYouKnown = null; updateAppBadge(); }
         function markForYouRead(id) {
             const n = forYou.find(x => x.id === id);
             if (!n || n.read) return;
@@ -5248,6 +5261,7 @@
             if (fy) { fy.textContent = mine ? String(mine) : ''; fy.classList.toggle('hidden', !mine); }
             const bell = document.getElementById('activity-bell');
             if (bell) { bell.setAttribute('aria-label', n ? `Activity, ${text} unread` : 'Activity'); bell.title = n ? `Activity: ${text} new` : 'Activity'; }
+            updateAppBadge();   // 2.25.0: tab icon, title, installed app icon
         }
         function renderForYou() {
             const box = document.getElementById('foryou-list');
@@ -11007,7 +11021,137 @@
             const line = document.getElementById('email-notify-line');
             if (line) line.textContent = myEmailNotify ? `On · to ${myEmail()}` : 'Off · the bell still shows them';
             renderEmailLine();
+            renderNotifySwitches();   // 2.25.0
         }
+        // ---- 2.25.0 Badge, sound and desktop pop-ups (specs/notification-badge-sound.md) ----
+        // The count is the unread For you items (B-1): the tab icon, the tab title and the installed app's icon (B-2).
+        // var: updateBellCount / showLoginGate can run before this part of the script
+        var badgeShown = -1, badgeIcon = null, badgeTitle = null, chimeCtx = null, chimeAt = 0, chimeCount = 0, popupCount = 0;
+        var forYouKnown = null;   // ids already seen in this session (null = the first snapshot is the baseline: no chime)
+        function soundOn() { try { return localStorage.getItem('mapit.sound') !== 'off'; } catch (e) { return true; } }
+        function popupsWanted() { try { return localStorage.getItem('mapit.popups') === 'on'; } catch (e) { return false; } }
+        const popupsSupported = () => 'Notification' in window;
+        const popupsOn = () => popupsWanted() && popupsSupported() && Notification.permission === 'granted';
+        function updateAppBadge() {
+            const n = isAuthenticated ? forYou.filter(x => !x.read).length : 0;
+            if (n === badgeShown) return;
+            badgeShown = n;
+            const label = n > 9 ? '9+' : String(n);
+            if (badgeTitle === null) badgeTitle = document.title.replace(/^\(\d+\+?\) /, '');
+            document.title = n ? `(${label}) ${badgeTitle}` : badgeTitle;
+            const links = [...document.querySelectorAll('link[rel="icon"]')];
+            links.forEach(l => { if (!l.dataset.orig) { l.dataset.orig = l.href; l.dataset.origType = l.type || ''; } });
+            if (!n) links.forEach(l => { l.href = l.dataset.orig; if (l.dataset.origType) l.type = l.dataset.origType; });
+            else {
+                const draw = () => {
+                    if (badgeShown !== n) return;   // a newer count is being drawn
+                    const c = document.createElement('canvas'); c.width = c.height = 64;
+                    const g = c.getContext('2d');
+                    try { g.drawImage(badgeIcon, 0, 0, 64, 64); } catch (e) { /* draw the badge alone */ }
+                    g.beginPath(); g.arc(44, 20, 19, 0, Math.PI * 2); g.fillStyle = '#e11d48'; g.fill();
+                    g.lineWidth = 4; g.strokeStyle = '#ffffff'; g.stroke();
+                    g.fillStyle = '#ffffff'; g.font = `bold ${label.length > 1 ? 20 : 26}px Inter, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+                    g.fillText(label, 44, 21);
+                    const url = c.toDataURL('image/png');
+                    links.forEach(l => { l.type = 'image/png'; l.href = url; });
+                };
+                if (badgeIcon?.complete) draw();
+                else { badgeIcon = badgeIcon || new Image(); badgeIcon.onload = draw; badgeIcon.onerror = draw; if (!badgeIcon.src) badgeIcon.src = 'icons/favicon-48.png'; }
+            }
+            if ('setAppBadge' in navigator) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+        }
+        // New items since the last snapshot (not the first one), unread and not from me: chime + pop-ups (N-2, N-3)
+        function onForYouArrivals(list) {
+            if (forYouKnown === null) { forYouKnown = new Set(list.map(n => n.id)); return; }
+            const fresh = list.filter(n => !forYouKnown.has(n.id) && !n.read && (n.by?.email || '') !== myEmail());
+            list.forEach(n => forYouKnown.add(n.id));
+            if (!fresh.length) return;
+            if (soundOn()) playChime();
+            if (popupsOn() && (document.hidden || !document.hasFocus())) fresh.slice(0, 3).forEach(showDesktopPopup);
+        }
+        // A short soft two-note chime made in the browser (no file); at most once every 5 s
+        function ensureAudio() {
+            try {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return null;
+                chimeCtx = chimeCtx || new AC();
+                if (chimeCtx.state === 'suspended') chimeCtx.resume().catch(() => {});
+                return chimeCtx;
+            } catch (e) { return null; }
+        }
+        // Browsers allow sound only after the user has interacted with the page: unlock on the first tap / click / key
+        ['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, () => { if (isAuthenticated && soundOn()) ensureAudio(); }, { capture: true, passive: true }));
+        function playChime(force = false) {
+            const now = Date.now();
+            if (!force && now - chimeAt < 5000) return;
+            chimeAt = now;
+            chimeCount++;
+            const ctx = ensureAudio();
+            if (!ctx) return;
+            const t = ctx.currentTime;
+            [[880, 0, 0.14], [1318.5, 0.1, 0.32]].forEach(([f, start, end]) => {
+                const o = ctx.createOscillator(), v = ctx.createGain();
+                o.type = 'sine'; o.frequency.value = f;
+                v.gain.setValueAtTime(0.0001, t + start);
+                v.gain.exponentialRampToValueAtTime(0.12, t + start + 0.02);
+                v.gain.exponentialRampToValueAtTime(0.0001, t + end);
+                o.connect(v).connect(ctx.destination);
+                o.start(t + start); o.stop(t + end + 0.02);
+            });
+        }
+        // The bell line as plain text (pop-ups)
+        function forYouPlainText(n) {
+            const t = n.target || {}, label = `"${t.label || ''}"`, where = t.type === 'feedback' ? 'feedback ' : '';
+            const what = n.kind === 'reply' ? `replied to you on ${where}${label}` : n.kind === 'mention' ? `mentioned you on ${where}${label}`
+                : n.kind === 'assigned' ? `assigned you a task on ${label}` : n.kind === 'added' ? `added you to ${label}`
+                : n.kind === 'update' ? `published an update to ${label}` : n.kind === 'reaction' ? `reacted ${n.detail || ''} to your comment on ${where}${label}`
+                : `commented on your ${t.type === 'feedback' ? 'feedback' : 'deliverable'} ${label}`;
+            return `${liveName(n.by) || 'Someone'} ${what}`;
+        }
+        function showDesktopPopup(n) {
+            try {
+                const p = new Notification('MapIt', { body: forYouPlainText(n) + (n.text ? '\n' + String(n.text).split('\n')[0] : ''), icon: 'icons/icon-192.png', tag: 'mapit-' + n.id });
+                popupCount++;
+                p.onclick = () => { try { window.focus(); } catch (e) { /* ignore */ } p.close(); openForYou(n.id); };
+            } catch (e) { console.warn('Desktop notification failed:', e); }
+        }
+        // Account menu switches (N-4): per device
+        function renderNotifySwitches() {
+            const s = document.getElementById('sound-notify-btn'), d = document.getElementById('popup-notify-btn');
+            if (s) {
+                const on = soundOn();
+                s.classList.toggle('hidden', !isAuthenticated || !useCloudPersistence);   // For you needs the cloud
+                s.setAttribute('aria-checked', String(on));
+                s.querySelector('.sw')?.setAttribute('aria-checked', String(on));   // the switch graphic reads its own aria-checked
+                document.getElementById('sound-notify-icon').className = `ph-bold ${on ? 'ph-bell-ringing text-brand-600' : 'ph-bell-slash text-slate-400'} text-base mt-0.5`;
+                document.getElementById('sound-notify-line').textContent = on ? 'On · this device' : 'Off · this device';
+            }
+            if (d) {
+                const sup = popupsSupported(), perm = sup ? Notification.permission : 'unsupported', on = popupsOn();
+                d.classList.toggle('hidden', !isAuthenticated || !useCloudPersistence || !sup);
+                d.setAttribute('aria-checked', String(on));
+                d.querySelector('.sw')?.setAttribute('aria-checked', String(on));
+                document.getElementById('popup-notify-icon').className = `ph-bold ${on ? 'ph-desktop text-brand-600' : 'ph-desktop text-slate-400'} text-base mt-0.5`;
+                document.getElementById('popup-notify-line').textContent = on ? 'On · while MapIt is open' : perm === 'denied' && popupsWanted() ? 'Blocked by the browser' : 'Off';
+            }
+        }
+        window.toggleNotifySound = function() {
+            const next = !soundOn();
+            try { localStorage.setItem('mapit.sound', next ? 'on' : 'off'); } catch (e) { /* private mode */ }
+            renderNotifySwitches();
+            if (next) { ensureAudio(); playChime(true); }   // a preview, so you know what it sounds like
+            showSaveStatus('info', next ? 'Notification sound on (this device)' : 'Notification sound off (this device)');
+        };
+        window.toggleDesktopNotify = async function() {
+            if (!popupsSupported()) return;
+            if (popupsOn()) { try { localStorage.setItem('mapit.popups', 'off'); } catch (e) { /* ignore */ } renderNotifySwitches(); showSaveStatus('info', 'Desktop notifications off (this device)'); return; }
+            try { localStorage.setItem('mapit.popups', 'on'); } catch (e) { /* ignore */ }
+            let perm = Notification.permission;
+            if (perm === 'default') { try { perm = await Notification.requestPermission(); } catch (e) { perm = 'denied'; } }
+            renderNotifySwitches();
+            if (perm === 'granted') showSaveStatus('info', 'Desktop notifications on: new items pop up while MapIt is open in another tab');
+            else showSaveStatus('error', "Blocked by the browser. Allow notifications for this site in the browser's settings, then turn this on again.");
+        };
         window.toggleEmailNotify = async function() {
             const next = !myEmailNotify;
             myEmailNotify = next;
@@ -12552,6 +12696,7 @@
         };
 
         window.openAccountMenu = function() {
+            renderNotifySwitches();   // 2.25.0
             const menu = document.getElementById('account-menu');
             if (!menu) return;
             applyRoleUI();
@@ -12575,6 +12720,7 @@
         };
 
         window.toggleAccountMenu = function() {
+            renderNotifySwitches();   // 2.25.0: sound / pop-up switches reflect this device (and the browser permission) now
             const menu = document.getElementById('account-menu');
             if (menu?.classList.contains('hidden')) openAccountMenu();
             else closeAccountMenu();
