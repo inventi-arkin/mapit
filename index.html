@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.25.1" data-released="2026-12-02">
+    <meta name="mapit-version" content="2.25.2" data-released="2026-12-02">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -113,6 +113,12 @@
         }
         @keyframes acct-up { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
         @media (prefers-reduced-motion: reduce) { #account-menu, .acct-slide { animation: none; } }
+        /* 2.25.1 History / comments fold (specs/history-comments-fold.md) */
+        .fold-bar { width: 100%; display: flex; align-items: center; justify-content: center; gap: .375rem; padding: .45rem .75rem; border: 1px dashed #cbd5e1; border-radius: .6rem; background: #f8fafc; font-size: 11px; font-weight: 600; color: #475569; outline: none; }
+        .fold-bar:hover, .fold-bar:focus-visible { background: #f0f7ff; border-color: #7cc8fb; color: #0359a1; }
+        .cm-clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+        .fold-link { font-size: 11px; font-weight: 600; color: #0359a1; padding: .125rem 0; }
+        .fold-link:hover { text-decoration: underline; }
         /* Role / read-only gating (Firestore rules enforce the same limits) */
         .read-only .editor-only,
         .no-edit-role .role-editor-only,
@@ -4047,26 +4053,62 @@
                     : 'Submitted by: unknown (before 2.0.3)';
             }
             if (!list) return;
-            list.innerHTML = feedbackHistoryHtml(useCloudPersistence ? openFeedbackActivity : demoAuditLog.filter(e => e.target?.id === fb.id));
+            list.innerHTML = feedbackHistoryHtml(useCloudPersistence ? openFeedbackActivity : demoAuditLog.filter(e => e.target?.id === fb.id), 'fbe:' + fb.id);
         }
 
+        // 2.25.1 (specs/history-comments-fold.md H-1 / H-2): the newest and the oldest entry show; the middle folds into one bar.
+        // Rows are newest first. The open state lasts for the session, so live updates don't re-fold a list you opened.
+        const histOpen = new Set();
+        function histFoldHtml(rows, key) {
+            if (rows.length <= 3) return rows.join('');
+            const open = histOpen.has(key), mid = rows.slice(1, -1), k = escapeHtml(key);
+            return rows[0]
+                + `<button type="button" class="fold-bar hx-show ${open ? 'hidden' : ''}" aria-expanded="false" data-key="${k}" onclick="histFold(this, true)"><i class="ph-bold ph-dots-three" aria-hidden="true"></i>Show ${mid.length} more changes</button>`
+                + `<div class="hx-mid space-y-2 ${open ? '' : 'hidden'}">${mid.join('')}</div>`
+                + rows[rows.length - 1]
+                + `<button type="button" class="fold-bar hx-hide ${open ? '' : 'hidden'}" aria-expanded="true" data-key="${k}" onclick="histFold(this, false)"><i class="ph-bold ph-caret-up" aria-hidden="true"></i>Show fewer</button>`;
+        }
+        window.histFold = function(btn, open) {
+            const box = btn.parentElement;
+            if (open) histOpen.add(btn.dataset.key); else histOpen.delete(btn.dataset.key);
+            box.querySelector(':scope > .hx-mid')?.classList.toggle('hidden', !open);
+            box.querySelector(':scope > .hx-show')?.classList.toggle('hidden', open);
+            const other = box.querySelector(`:scope > .${open ? 'hx-hide' : 'hx-show'}`);
+            other?.classList.remove('hidden');
+            other?.focus();
+            if (!open) box.querySelector(':scope > .hx-show')?.scrollIntoView({ block: 'nearest' });
+        };
+        // An entry's detail lines: 2 show, the rest behind "+N more"
+        function histLinesHtml(lines) {
+            const html = l => `<span class="text-[11px] text-slate-700 block">${escapeHtml(l)}</span>`;
+            if (lines.length <= 2) return lines.map(html).join('');
+            return lines.slice(0, 2).map(html).join('') + `<span class="hx-extra hidden">${lines.slice(2).map(html).join('')}</span><button type="button" class="fold-link hx-more" aria-expanded="false" onclick="histMore(this)">+${lines.length - 2} more</button>`;
+        }
+        window.histMore = function(btn) {
+            const extra = btn.previousElementSibling, open = extra.classList.toggle('hidden') === false;
+            btn.textContent = open ? 'Show less' : `+${extra.children.length} more`;
+            btn.setAttribute('aria-expanded', String(open));
+        };
+        const histIcon = created => created ? '<div class="w-6 h-6 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5 text-xs"><i class="ph-bold ph-plus"></i></div>' : '';
+
         // History entries (newest first), as cards; used by the edit window and the details panel
-        function feedbackHistoryHtml(entries) {
-            return entries.slice().sort((a, b) => toMillis(b.at) - toMillis(a.at)).map(e => {
+        function feedbackHistoryHtml(entries, key = 'fb') {
+            const rows = entries.slice().sort((a, b) => toMillis(b.at) - toMillis(a.at)).map(e => {
                 const lines = describeAudit(e);
                 return `
                     <div class="flex items-start gap-2.5 p-2 rounded-lg bg-white border border-slate-100 shadow-2xs">
-                        <div class="w-6 h-6 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center shrink-0 mt-0.5 text-xs"><i class="ph-bold ph-git-commit"></i></div>
+                        ${histIcon(/\.created$/.test(e.action || '')) || '<div class="w-6 h-6 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center shrink-0 mt-0.5 text-xs"><i class="ph-bold ph-git-commit"></i></div>'}
                         <div class="flex-1 min-w-0">
                             <div class="flex items-start justify-between gap-1">
                                 <span class="font-semibold text-slate-800 text-[11px] break-words min-w-0">${escapeHtml(lines[0])}</span>
                                 <span class="text-[10px] text-slate-500 shrink-0" title="${escapeHtml(formatPHT(e.at))}">${escapeHtml(formatRelativeTime(e.at))}</span>
                             </div>
-                            ${lines.slice(1).map(l => `<span class="text-[11px] text-slate-700 block">${escapeHtml(l)}</span>`).join('')}
+                            ${histLinesHtml(lines.slice(1))}
                             <span class="text-[10px] text-slate-500 block" title="${escapeHtml(e.by?.email ? `${e.by.name} (${e.by.email})` : '')}">${escapeHtml(liveName(e.by) || 'Member')}</span>
                         </div>
                     </div>`;
-            }).join('') || '<div class="py-8 text-center text-slate-500 text-xs italic">No activity recorded yet.</div>';
+            });
+            return histFoldHtml(rows, key) || '<div class="py-8 text-center text-slate-500 text-xs italic">No activity recorded yet.</div>';
         }
 
         // =======================================================
@@ -4104,7 +4146,7 @@
                 return;
             }
             const entries = useCloudPersistence && !getActiveRoadmap()?.isPreview ? feedbackPanelHistory.entries : demoAuditLog.filter(e => e.target?.id === feedbackPanel.id);
-            box.innerHTML = feedbackHistoryHtml(entries);
+            box.innerHTML = feedbackHistoryHtml(entries, 'fbp:' + feedbackPanel.id);
         }
 
         function canCopyFeedbackLink(roadmap) {
@@ -4815,29 +4857,30 @@
         // A milestone's history (newest first) as cards, with the pre-audit entries and a closing line
         function milestoneHistoryHtml(item, entries) {
             const legacy = (item.legacyHistory || item.history || []).slice().reverse();
-            const row = ({ lines, who, whoTitle, when, whenTitle, legacyRow }) => `
+            const row = ({ lines, who, whoTitle, when, whenTitle, legacyRow, created }) => `
                 <div class="flex items-start gap-2.5 p-2 rounded-lg ${legacyRow ? 'bg-slate-50' : 'bg-white'} border border-slate-100 shadow-2xs">
-                    <div class="w-6 h-6 rounded-full ${legacyRow ? 'bg-slate-100 text-slate-500' : 'bg-brand-50 text-brand-600'} flex items-center justify-center shrink-0 mt-0.5 text-xs">
+                    ${histIcon(created) || `<div class="w-6 h-6 rounded-full ${legacyRow ? 'bg-slate-100 text-slate-500' : 'bg-brand-50 text-brand-600'} flex items-center justify-center shrink-0 mt-0.5 text-xs">
                         <i class="ph-bold ph-git-commit"></i>
-                    </div>
+                    </div>`}
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between gap-1">
                             <span class="font-semibold text-slate-800 text-[11px] truncate">${escapeHtml(lines[0])}</span>
                             <span class="text-[10px] text-slate-500 shrink-0" title="${escapeHtml(whenTitle)}">${escapeHtml(when)}</span>
                         </div>
-                        ${lines.slice(1).map(l => `<span class="text-[11px] text-slate-700 block">${escapeHtml(l)}</span>`).join('')}
+                        ${histLinesHtml(lines.slice(1))}
                         <span class="text-[10px] text-slate-500 block" title="${escapeHtml(whoTitle)}">${escapeHtml(who)}</span>
                     </div>
                 </div>`;
-            const html = entries.map(e => row({
+            const rows = entries.map(e => row({
                 lines: describeAudit(e),
                 who: liveName(e.by) || 'Member',
                 whoTitle: e.by?.email ? `${e.by.name} (${e.by.email})` : '',
                 when: formatRelativeTime(e.at),
-                whenTitle: formatPHT(e.at)
-            })).join('') + (legacy.length ? `
-                <p class="pt-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">Earlier history (before audit log, not protected)</p>
-                ${legacy.map(h => row({ lines: [h.action || 'Change'], who: h.user || 'Member', whoTitle: '', when: formatRelativeTime(h.timestamp), whenTitle: formatPHT(h.timestamp), legacyRow: true })).join('')}` : '');
+                whenTitle: formatPHT(e.at),
+                created: e.action === 'milestone.created'
+            })).concat(legacy.map((h, i) => (i ? '' : '<p class="pt-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">Earlier history (before audit log, not protected)</p>')
+                + row({ lines: [h.action || 'Change'], who: h.user || 'Member', whoTitle: '', when: formatRelativeTime(h.timestamp), whenTitle: formatPHT(h.timestamp), legacyRow: true })));
+            const html = histFoldHtml(rows, 'm:' + item.id);
             if (!html) return '<div class="py-8 text-center text-slate-500 text-xs italic">No activity recorded yet.</div>';
             const created = toDate(item.createdAt);
             return html + `<p class="py-2 text-center text-[11px] text-slate-500">That's everything since this deliverable was created${created ? ` (${escapeHtml(shortDay(item.createdAt))})` : ''}.</p>`;
@@ -4911,7 +4954,7 @@
         }
 
         // ===== 2.14.0 COMMENTS (specs/comments.md): threads, replies, @mentions, deliverables (Editors) + feedback (everyone), unread, For you =====
-        const cmState = Object.fromEntries(['edit', 'detail', 'fb'].map(k => [k, { replyTo: null, mentions: new Map(), draft: '', seenAt: 0, open: new Set(), shownCount: 0, pick: 0 }]));
+        const cmState = Object.fromEntries(['edit', 'detail', 'fb'].map(k => [k, { replyTo: null, mentions: new Map(), draft: '', seenAt: 0, open: new Set(), shownCount: 0, pick: 0, allOpen: false, expanded: new Set() }]));
         let detailComments = [], detailCommentsUnsub = null, fbComments = [], fbCommentsUnsub = null;
         let seenMap = new Map();           // 'm-<id>' / 'f-<id>' -> last time I opened its comments (ms)
         let forYou = [], forYouUnsub = null, seenUnsub = null, bellTab = 'activity', activityUnread = 0;
@@ -5055,7 +5098,13 @@
             const byId = new Map(list.map(c => [c.id, c]));
             const rootOf = c => { let r = c, n = 0; while (r.parentId && byId.has(r.parentId) && n++ < 50) r = byId.get(r.parentId); return r; };
             const roots = list.filter(c => rootOf(c) === c);
-            return roots.map(r => {
+            // 2.25.1 (specs/history-comments-fold.md C-1): the latest 3 threads; older ones fold unless unread, linked from the bell, or being replied to
+            const me = myEmail(), unread = c => !!c.by?.email && c.by.email !== me && toMillis(c.originalTimestamp || c.at || c.timestamp) > st.seenAt;
+            const keep = new Set(roots.filter((r, i) => st.allOpen || i >= roots.length - 3 || list.some(c => rootOf(c) === r && (unread(c) || c.id === cmFocusId || c.id === st.replyTo))));
+            const hiddenCount = list.filter(c => !keep.has(rootOf(c))).length;
+            const bar = hiddenCount ? `<button type="button" class="fold-bar cm-fold" aria-expanded="false" onclick="cmShowEarlier('${ctx}', true)"><i class="ph-bold ph-caret-up" aria-hidden="true"></i>Show ${pluralize(hiddenCount, 'earlier comment', 'earlier comments')}</button>`
+                : st.allOpen && roots.length > 3 ? `<button type="button" class="fold-bar cm-fold" aria-expanded="true" onclick="cmShowEarlier('${ctx}', false)"><i class="ph-bold ph-caret-down" aria-hidden="true"></i>Show only the latest</button>` : '';
+            return bar + roots.filter(r => keep.has(r)).map(r => {
                 const replies = list.filter(c => c !== r && rootOf(c) === r);
                 const open = st.open.has(r.id) || replies.length <= 3;
                 const shown = open ? replies : replies.slice(0, 3);
@@ -5070,6 +5119,33 @@
                 <div id="${ctx}-mention-list" role="listbox" aria-label="People" class="hidden absolute left-2 bottom-full mb-1 z-30 w-60 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-xs"></div></div>
                 <div class="flex items-center"><span class="text-[10px] text-slate-400">Ctrl+Enter to post</span><button type="button" id="${ctx}-comment-post" onclick="cmPost('${ctx}')" class="ml-auto h-8 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">${parent ? 'Reply' : 'Comment'}</button></div></div>`;
         }
+        let cmFocusId = null;   // 2.25.1: a comment opened from the bell stays visible even in an older thread
+        window.cmShowEarlier = function(ctx, open) {
+            cmState[ctx].allOpen = open;
+            cmRender(ctx);
+            document.querySelector(`#${CM_IDS[ctx][0]} .cm-fold`)?.focus();
+        };
+        // C-2: bodies taller than 4 lines are cut, with See more / See less (measured once drawn and visible)
+        function cmClampLong(ctx, listEl) {
+            const st = cmState[ctx];
+            listEl.querySelectorAll('.cm-text').forEach(p => {
+                if (!p.offsetParent) return;
+                const id = p.closest('.cm-comment')?.dataset.commentId || '';
+                const lh = parseFloat(getComputedStyle(p).lineHeight) || 19.5;
+                if (p.scrollHeight <= lh * 4 + 2) return;
+                const open = st.expanded.has(id);
+                p.classList.toggle('cm-clamp', !open);
+                if (!p.id) p.id = `cm-text-${ctx}-${id}`;
+                p.insertAdjacentHTML('afterend', `<button type="button" class="fold-link cm-see-more block" aria-expanded="${open}" aria-controls="${escapeHtml(p.id)}" onclick="cmSeeMore('${ctx}', this)">${open ? 'See less' : 'See more'}</button>`);
+            });
+        }
+        window.cmSeeMore = function(ctx, btn) {
+            const p = btn.previousElementSibling, id = btn.closest('.cm-comment')?.dataset.commentId || '';
+            const open = p.classList.toggle('cm-clamp') === false;
+            if (open) cmState[ctx].expanded.add(id); else cmState[ctx].expanded.delete(id);
+            btn.textContent = open ? 'See less' : 'See more';
+            btn.setAttribute('aria-expanded', String(open));
+        };
         const CM_IDS = { edit: ['milestone-comments-list', 'edit-comment-box', 'milestone-comments-count', 'milestone-comments-panel'], detail: ['detail-comments-list', 'detail-comment-box', 'detail-comments-count', 'detail-comments-list'], fb: ['fb-comments-list', 'fb-comment-box', 'fb-comments-count', null] };
         // Draw a context's thread (and its box when asked); a new comment scrolls into view; unread is cleared while it's on screen
         function cmRender(ctx, withBox = false) {
@@ -5078,6 +5154,7 @@
             if (!listEl) return;
             const list = cmList(ctx), st = cmState[ctx];
             listEl.innerHTML = cmThreadHtml(ctx, list);
+            cmClampLong(ctx, listEl);
             const count = document.getElementById(countId);
             if (count) count.textContent = list.length ? String(list.length) : (ctx === 'fb' ? '0' : '');
             const box = document.getElementById(boxId);
@@ -5101,9 +5178,10 @@
             cmRender(ctx, true);
             const scroller = ctx === 'fb' ? null : document.getElementById(CM_IDS[ctx][3]);
             if (scroller) scroller.scrollTop = scroller.scrollHeight;
+            if (cmFocusId) document.querySelector(`#${CM_IDS[ctx][0]} [data-comment-id="${CSS.escape(cmFocusId)}"]`)?.scrollIntoView({ block: 'center' });
             cmMarkSeen(kind, item.id);
         }
-        function cmResetCtx(ctx) { Object.assign(cmState[ctx], { replyTo: null, mentions: new Map(), draft: '', seenAt: 0, open: new Set(), shownCount: 0 }); }
+        function cmResetCtx(ctx) { Object.assign(cmState[ctx], { replyTo: null, mentions: new Map(), draft: '', seenAt: 0, open: new Set(), shownCount: 0, allOpen: false, expanded: new Set() }); }
         function cmMarkSeen(kind, id) {
             const key = cmKeyOf(kind, id);
             seenMap.set(key, Date.now());
@@ -5336,6 +5414,7 @@
             markForYouRead(id);
             closeActivityPanel(true, false);
             const t = n.target || {};
+            cmFocusId = n.commentId || null;   // 2.25.1: keep its thread visible when the comments fold
             if (!roadmaps.some(r => r.id === t.roadmapId && !r.deletedAt)) { showSaveStatus('info', 'That roadmap is no longer available.'); return; }
             if (n.kind === 'update') { if (getActiveRoadmap()?.id !== t.roadmapId) selectRoadmap(t.roadmapId); switchView('dashboard'); return; }   // 2.21.0
             if (t.type === 'feedback') openFeedbackComments(t.id, t.roadmapId);
