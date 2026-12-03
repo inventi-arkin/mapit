@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.25.2" data-released="2026-12-02">
+    <meta name="mapit-version" content="2.26.0" data-released="2026-12-02">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -914,6 +914,7 @@
     </div>
 
     <!-- 2.24.0 Reaction picker (design/comment-reactions.md C-3): placed below its ☺ button by cmRxPicker, always on screen -->
+    <div id="cm-menu" role="menu" aria-label="Comment actions" class="hidden fixed z-[95] w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 text-xs"></div>
     <div id="rx-picker" role="toolbar" aria-label="Reactions" class="hidden fixed z-[95] flex gap-1 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg"></div>
 
     <!-- 2.21.0 Past updates (design/dashboard-phase2.md L-1): a right panel, a bottom sheet on phones -->
@@ -4837,6 +4838,8 @@
                 case 'milestone.updated': return changes.length ? changes.map(line) : ['Milestone updated'];
                 case 'milestone.deleted': return ['Milestone deleted'];
                 case 'comment.added': return ['Added comment'];
+                case 'comment.edited': return ['Edited a comment'];
+                case 'comment.deleted': { const a = changes.find(c => c.f === 'author')?.to; return [a ? `Deleted ${a}'s comment` : 'Deleted a comment']; }
                 case 'task.created': return [`Added task "${changes[0]?.to || ''}"`];
                 case 'task.updated': case 'task.reordered': return changes.length ? changes.map(line) : ['Task updated'];
                 case 'task.deleted': return [`Moved task "${changes[0]?.to || ''}" to the Recycle Bin`];
@@ -4954,7 +4957,7 @@
         }
 
         // ===== 2.14.0 COMMENTS (specs/comments.md): threads, replies, @mentions, deliverables (Editors) + feedback (everyone), unread, For you =====
-        const cmState = Object.fromEntries(['edit', 'detail', 'fb'].map(k => [k, { replyTo: null, mentions: new Map(), draft: '', seenAt: 0, open: new Set(), shownCount: 0, pick: 0, allOpen: false, expanded: new Set() }]));
+        const cmState = Object.fromEntries(['edit', 'detail', 'fb'].map(k => [k, { replyTo: null, editing: null, mentions: new Map(), draft: '', seenAt: 0, open: new Set(), shownCount: 0, pick: 0, allOpen: false, expanded: new Set() }]));
         let detailComments = [], detailCommentsUnsub = null, fbComments = [], fbCommentsUnsub = null;
         let seenMap = new Map();           // 'm-<id>' / 'f-<id>' -> last time I opened its comments (ms)
         let forYou = [], forYouUnsub = null, seenUnsub = null, bellTab = 'activity', activityUnread = 0;
@@ -4990,18 +4993,24 @@
             (c.mentions || []).forEach(email => { const name = escapeHtml(personOf({ email }).name || ''); if (name) html = html.split('@' + name).join(`<span class="cm-mention">@${name}</span>`); });
             return html;
         }
+        // 2.26.0 (specs/comment-edit-delete.md): the author edits; the author or an Admin deletes; never on deleted comments
+        const cmCanEditC = (ctx, c) => cmCanWrite(ctx) && !c.deleted && !c.originalAuthor && !!c.by?.email && c.by.email === myEmail();
+        const cmCanDeleteC = (ctx, c) => cmCanWrite(ctx) && !c.deleted && (cmCanEditC(ctx, c) || isAdmin());
         function cmCommentHtml(ctx, c, isReply, seenAt) {
+            if (c.deleted) return `<div class="cm-comment cm-deleted flex gap-2 items-center text-[11px] italic text-slate-400" data-comment-id="${escapeHtml(c.id)}"><span class="w-5 h-5 rounded-full border border-dashed border-slate-300 inline-flex items-center justify-center shrink-0" aria-hidden="true"><i class="ph ph-trash text-[10px]"></i></span>Comment deleted</div>`;
             const time = c.originalTimestamp || c.at || c.timestamp;
             const isNew = !!c.by?.email && c.by.email !== myEmail() && toMillis(time) > seenAt;
             const movedBy = c.originalAuthor && c.by?.name ? ` · moved by ${c.by.name}` : '';
-            return `<div class="cm-comment flex gap-2 ${isNew ? 'cm-new border-l-2 border-brand-500 pl-2 -ml-2.5' : ''}" data-comment-id="${escapeHtml(c.id)}">
+            const editing = cmState[ctx].editing === c.id;
+            return `<div class="cm-comment flex gap-2 ${isNew ? 'cm-new border-l-2 border-brand-500 pl-2 -ml-2.5' : ''} ${editing ? 'cm-editing bg-brand-50/60 ring-1 ring-brand-200 rounded-lg -mx-1.5 px-1.5 py-1' : ''}" data-comment-id="${escapeHtml(c.id)}">
                 ${avatarHtml(c.by?.email ? c.by : { email: cmName(c), name: cmName(c) }, 'Author', 'sm')}
-                <div class="flex-1 min-w-0"><div class="flex items-center gap-2 text-[11px] min-w-0"><b class="text-slate-900 min-w-0 truncate" title="${escapeHtml(c.by?.email && !c.originalAuthor ? `${personLabel(personOf(c.by))} (${c.by.email})` : '')}">${escapeHtml(cmName(c))}</b><span class="text-slate-400" title="${escapeHtml(formatPHT(time))}">${escapeHtml(formatRelativeTime(time))}${escapeHtml(movedBy)}</span>${isNew ? '<span class="cm-new-tag text-[10px] font-bold text-brand-700">New</span>' : ''}</div>
+                <div class="flex-1 min-w-0"><div class="flex items-center gap-2 text-[11px] min-w-0"><b class="text-slate-900 min-w-0 truncate" title="${escapeHtml(c.by?.email && !c.originalAuthor ? `${personLabel(personOf(c.by))} (${c.by.email})` : '')}">${escapeHtml(cmName(c))}</b><span class="text-slate-400" title="${escapeHtml(formatPHT(time))}">${escapeHtml(formatRelativeTime(time))}${escapeHtml(movedBy)}</span>${c.editedAt ? `<span class="cm-edited text-slate-400" title="Edited ${escapeHtml(formatPHT(c.editedAt))}">· edited</span>` : ''}${isNew ? '<span class="cm-new-tag text-[10px] font-bold text-brand-700">New</span>' : ''}</div>
                 <p class="cm-text text-xs text-slate-700 leading-relaxed whitespace-pre-wrap break-words">${cmFormat(c)}</p>
                 ${(() => {   // 2.24.0 (design/comment-reactions.md C-1): reactions and Reply share the action line
                     const rx = cmReactionsHtml(ctx, c);
                     const reply = !isReply && cmCanWrite(ctx) ? `<button type="button" class="cm-reply text-[11px] font-semibold text-slate-500 hover:text-brand-700" onclick="cmReply('${ctx}', '${escapeHtml(c.id)}')"><i class="ph-bold ph-arrow-bend-up-left" aria-hidden="true"></i> Reply</button>` : '';
-                    return rx || reply ? `<div class="cm-actions mt-1 flex flex-wrap items-center gap-1.5">${rx}${rx && reply ? '<span class="text-slate-300" aria-hidden="true">·</span>' : ''}${reply}</div>` : '';
+                    const more = cmCanDeleteC(ctx, c) ? `<button type="button" class="cm-more-btn w-6 h-6 rounded-md hover:bg-slate-100 focus:bg-slate-100 outline-none inline-flex items-center justify-center text-slate-500" aria-label="More actions" aria-haspopup="menu" onclick="cmMenu(event, '${ctx}', '${escapeHtml(c.id)}')"><i class="ph-bold ph-dots-three" aria-hidden="true"></i></button>` : '';   // 2.26.0
+                    return rx || reply || more ? `<div class="cm-actions mt-1 flex flex-wrap items-center gap-1.5">${rx}${rx && reply ? '<span class="text-slate-300" aria-hidden="true">·</span>' : ''}${reply}${more}</div>` : '';
                 })()}</div></div>`;
         }
         // ---- 2.24.0 Reactions on comments (specs/comment-reactions.md, design/comment-reactions.md) ----
@@ -5097,15 +5106,17 @@
             if (!list.length) return `<p class="py-6 text-center text-xs text-slate-500 italic">No comments yet.${cmCanWrite(ctx) ? ' Start the discussion below.' : ''}</p>`;
             const byId = new Map(list.map(c => [c.id, c]));
             const rootOf = c => { let r = c, n = 0; while (r.parentId && byId.has(r.parentId) && n++ < 50) r = byId.get(r.parentId); return r; };
-            const roots = list.filter(c => rootOf(c) === c);
+            const live = c => !c.deleted;
+            if (!list.some(live)) return `<p class="py-6 text-center text-xs text-slate-500 italic">No comments yet.${cmCanWrite(ctx) ? ' Start the discussion below.' : ''}</p>`;
+            const roots = list.filter(c => rootOf(c) === c && (live(c) || list.some(x => x !== c && live(x) && rootOf(x) === c)));   // 2.26.0
             // 2.25.1 (specs/history-comments-fold.md C-1): the latest 3 threads; older ones fold unless unread, linked from the bell, or being replied to
             const me = myEmail(), unread = c => !!c.by?.email && c.by.email !== me && toMillis(c.originalTimestamp || c.at || c.timestamp) > st.seenAt;
-            const keep = new Set(roots.filter((r, i) => st.allOpen || i >= roots.length - 3 || list.some(c => rootOf(c) === r && (unread(c) || c.id === cmFocusId || c.id === st.replyTo))));
-            const hiddenCount = list.filter(c => !keep.has(rootOf(c))).length;
+            const keep = new Set(roots.filter((r, i) => st.allOpen || i >= roots.length - 3 || list.some(c => rootOf(c) === r && ((live(c) && unread(c)) || c.id === cmFocusId || c.id === st.replyTo || c.id === st.editing))));
+            const hiddenCount = list.filter(c => live(c) && roots.includes(rootOf(c)) && !keep.has(rootOf(c))).length;
             const bar = hiddenCount ? `<button type="button" class="fold-bar cm-fold" aria-expanded="false" onclick="cmShowEarlier('${ctx}', true)"><i class="ph-bold ph-caret-up" aria-hidden="true"></i>Show ${pluralize(hiddenCount, 'earlier comment', 'earlier comments')}</button>`
                 : st.allOpen && roots.length > 3 ? `<button type="button" class="fold-bar cm-fold" aria-expanded="true" onclick="cmShowEarlier('${ctx}', false)"><i class="ph-bold ph-caret-down" aria-hidden="true"></i>Show only the latest</button>` : '';
             return bar + roots.filter(r => keep.has(r)).map(r => {
-                const replies = list.filter(c => c !== r && rootOf(c) === r);
+                const replies = list.filter(c => c !== r && rootOf(c) === r && live(c));
                 const open = st.open.has(r.id) || replies.length <= 3;
                 const shown = open ? replies : replies.slice(0, 3);
                 return `<div class="cm-thread space-y-2" data-thread="${escapeHtml(r.id)}">${cmCommentHtml(ctx, r, false, st.seenAt)}${replies.length ? `<div class="cm-replies ml-8 pl-3 border-l border-slate-200 space-y-2">${shown.map(c => cmCommentHtml(ctx, c, true, st.seenAt)).join('')}${open ? '' : `<button type="button" class="cm-more text-[11px] font-semibold text-brand-700 hover:underline" onclick="cmShowMore('${ctx}', '${escapeHtml(r.id)}')">Show ${pluralize(replies.length - 3, 'more reply', 'more replies')}</button>`}</div>` : ''}</div>`;
@@ -5114,6 +5125,10 @@
         function cmComposerHtml(ctx) {
             if (!cmCanWrite(ctx)) return '';
             const st = cmState[ctx], parent = st.replyTo ? cmList(ctx).find(c => c.id === st.replyTo) : null;
+            if (st.editing) return `<div class="cm-composer space-y-1.5"><div class="cm-editing-line flex items-center gap-1 text-[11px] font-semibold text-brand-700"><i class="ph-bold ph-pencil-simple" aria-hidden="true"></i>Editing your comment<button type="button" onclick="cmCancelEdit('${ctx}')" aria-label="Cancel edit" class="ml-1 text-slate-400 hover:text-slate-700"><i class="ph-bold ph-x" aria-hidden="true"></i></button></div>
+                <div class="relative"><textarea id="${ctx}-comment-input" rows="2" maxlength="2000" aria-label="Edit comment" oninput="cmInput('${ctx}', this)" onkeydown="cmKeydown(event, '${ctx}')" class="cm-input w-full px-3 py-2 text-xs border border-brand-400 ring-2 ring-brand-500/20 rounded-xl resize-none bg-white outline-none" style="max-height: 8rem"></textarea>
+                <div id="${ctx}-mention-list" role="listbox" aria-label="People" class="hidden absolute left-2 bottom-full mb-1 z-30 w-60 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-xs"></div></div>
+                <div class="flex items-center"><span class="text-[10px] text-slate-400">Ctrl+Enter to save · Esc to cancel</span><button type="button" id="${ctx}-comment-post" onclick="cmPost('${ctx}')" class="ml-auto h-8 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">Save</button></div></div>`;
             return `<div class="cm-composer space-y-1.5">${parent ? `<div class="cm-replying flex items-center gap-1 text-[11px] font-semibold text-brand-700"><i class="ph-bold ph-arrow-bend-up-left" aria-hidden="true"></i>Replying to ${escapeHtml(cmName(parent))}<button type="button" onclick="cmCancelReply('${ctx}')" aria-label="Cancel reply" class="ml-1 text-slate-400 hover:text-slate-700"><i class="ph-bold ph-x" aria-hidden="true"></i></button></div>` : ''}
                 <div class="relative"><textarea id="${ctx}-comment-input" rows="2" maxlength="2000" aria-label="${parent ? 'Reply' : 'New comment'}" placeholder="Write a comment… @ to mention · Ctrl+Enter to post" oninput="cmInput('${ctx}', this)" onkeydown="cmKeydown(event, '${ctx}')" class="cm-input w-full px-3 py-2 text-xs border border-slate-200 rounded-xl resize-none bg-white focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none" style="max-height: 8rem"></textarea>
                 <div id="${ctx}-mention-list" role="listbox" aria-label="People" class="hidden absolute left-2 bottom-full mb-1 z-30 w-60 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-xs"></div></div>
@@ -5156,9 +5171,10 @@
             listEl.innerHTML = cmThreadHtml(ctx, list);
             cmClampLong(ctx, listEl);
             const count = document.getElementById(countId);
-            if (count) count.textContent = list.length ? String(list.length) : (ctx === 'fb' ? '0' : '');
+            const liveCount = list.filter(c => !c.deleted).length;   // 2.26.0: deleted comments don't count
+            if (count) count.textContent = liveCount ? String(liveCount) : (ctx === 'fb' ? '0' : '');
             const box = document.getElementById(boxId);
-            if (box && (withBox || !box.querySelector('.cm-composer') !== !cmCanWrite(ctx))) {
+            if (box && (withBox || !box.querySelector('.cm-composer') !== !cmCanWrite(ctx) || !!box.querySelector('.cm-editing-line') !== !!st.editing)) {
                 box.innerHTML = cmComposerHtml(ctx);
                 const input = document.getElementById(`${ctx}-comment-input`);
                 if (input) { input.value = st.draft; cmGrow(input); }
@@ -5181,7 +5197,7 @@
             if (cmFocusId) document.querySelector(`#${CM_IDS[ctx][0]} [data-comment-id="${CSS.escape(cmFocusId)}"]`)?.scrollIntoView({ block: 'center' });
             cmMarkSeen(kind, item.id);
         }
-        function cmResetCtx(ctx) { Object.assign(cmState[ctx], { replyTo: null, mentions: new Map(), draft: '', seenAt: 0, open: new Set(), shownCount: 0, allOpen: false, expanded: new Set() }); }
+        function cmResetCtx(ctx) { Object.assign(cmState[ctx], { replyTo: null, editing: null, mentions: new Map(), draft: '', seenAt: 0, open: new Set(), shownCount: 0, allOpen: false, expanded: new Set() }); }
         function cmMarkSeen(kind, id) {
             const key = cmKeyOf(kind, id);
             seenMap.set(key, Date.now());
@@ -5192,7 +5208,76 @@
             b.set(wsRef('notifications', myEmail(), 'seen', key), { at: serverTimestamp() }, { merge: true });
             b.commit().catch(e => console.warn('Could not save the comments "seen" time:', e));
         }
-        window.cmReply = function(ctx, id) { cmState[ctx].replyTo = id; cmRender(ctx, true); document.getElementById(`${ctx}-comment-input`)?.focus(); };
+        window.cmReply = function(ctx, id) { if (cmState[ctx].editing) cmCancelEdit(ctx, false); cmState[ctx].replyTo = id; cmRender(ctx, true); document.getElementById(`${ctx}-comment-input`)?.focus(); };
+        // 2.26.0 FR-2: Edit loads the comment into the box; the draft you had is kept for afterwards
+        window.cmEdit = function(ctx, id) {
+            const st = cmState[ctx], c = cmList(ctx).find(x => x.id === id);
+            if (!c || !cmCanEditC(ctx, c)) return;
+            if (!st.editing) st.savedDraft = st.draft;
+            Object.assign(st, { editing: id, replyTo: null, draft: c.text || '', mentions: new Map() });
+            cmRender(ctx, true);
+            const el = document.getElementById(`${ctx}-comment-input`);
+            if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+        };
+        window.cmCancelEdit = function(ctx, focus = true) {
+            const st = cmState[ctx];
+            Object.assign(st, { editing: null, draft: st.savedDraft || '', mentions: new Map() });
+            st.savedDraft = '';
+            cmRender(ctx, true);
+            if (focus) document.getElementById(`${ctx}-comment-input`)?.focus();
+        };
+        // FR-1: the ⋯ menu (Edit for the author, Delete for the author or an Admin)
+        let cmMenuFor = null;
+        window.cmMenu = function(ev, ctx, cid) {
+            ev.stopPropagation();
+            const btn = ev.currentTarget, box = document.getElementById('cm-menu');
+            if (cmMenuFor && cmMenuFor.cid === cid && cmMenuFor.ctx === ctx) { closeCmMenu(); return; }
+            const c = cmList(ctx).find(x => x.id === cid);
+            if (!c) return;
+            cmMenuFor = { ctx, cid, btn };
+            const other = !cmCanEditC(ctx, c);
+            box.innerHTML = (cmCanEditC(ctx, c) ? `<button type="button" role="menuitem" class="cm-menu-edit w-full flex items-center gap-2 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 focus:bg-slate-50 outline-none text-left" onclick="closeCmMenu(false); cmEdit('${ctx}', '${escapeHtml(cid)}')"><i class="ph-bold ph-pencil-simple" aria-hidden="true"></i>Edit</button>` : '')
+                + `<button type="button" role="menuitem" class="cm-menu-delete w-full flex items-center gap-2 px-3 py-2 font-semibold text-rose-600 hover:bg-rose-50 focus:bg-rose-50 outline-none text-left" onclick="closeCmMenu(false); cmDelete('${ctx}', '${escapeHtml(cid)}')"><i class="ph-bold ph-trash" aria-hidden="true"></i>Delete${other ? '…' : ''}</button>`;
+            box.classList.remove('hidden');
+            const b = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+            let left = b.left, top = b.bottom + 4;
+            if (left + w > vw - 8) left = Math.max(8, b.right - w);
+            if (top + h > vh - 8) top = Math.max(8, b.top - 4 - h);
+            box.style.left = left + 'px'; box.style.top = top + 'px';
+            box.querySelector('[role="menuitem"]')?.focus();
+        };
+        window.closeCmMenu = function(restore = true) {
+            const box = document.getElementById('cm-menu');
+            if (!box || box.classList.contains('hidden')) return;
+            box.classList.add('hidden');
+            if (restore && cmMenuFor?.btn?.isConnected) cmMenuFor.btn.focus();
+            cmMenuFor = null;
+        };
+        document.addEventListener('click', e => { if (!e.target.closest?.('#cm-menu, .cm-more-btn')) closeCmMenu(false); });
+        document.addEventListener('scroll', e => { if (!e.target.closest?.('#cm-menu')) closeCmMenu(false); }, true);
+        document.addEventListener('keydown', e => {
+            const box = document.getElementById('cm-menu');
+            if (!box || box.classList.contains('hidden')) return;
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCmMenu(); return; }
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                const b = [...box.querySelectorAll('[role="menuitem"]')], i = b.indexOf(document.activeElement);
+                b[(i + (e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length]?.focus(); e.preventDefault();
+            }
+        }, true);
+        // FR-3: delete after a confirmation
+        window.cmDelete = async function(ctx, cid) {
+            const c = cmList(ctx).find(x => x.id === cid);
+            if (!c || !cmCanDeleteC(ctx, c)) return;
+            const other = !cmCanEditC(ctx, c), list = cmList(ctx);
+            const hasReplies = list.some(x => x.parentId === cid && !x.deleted);
+            if (!(await confirmAction({ title: 'Delete comment', confirmLabel: 'Delete',
+                messageHtml: `${other ? `Delete <strong>${escapeHtml(cmName(c))}</strong>'s comment?` : 'Delete this comment?'} This can't be undone.${hasReplies ? ' Its replies stay, under "Comment deleted".' : ''}` }))) return;
+            const { kind, roadmap, item } = cmCtx(ctx);
+            if (!item) return;
+            if (cmState[ctx].editing === cid) cmCancelEdit(ctx, false);
+            const ok = await deleteComment(roadmap, item, c, { kind, other, list });
+            if (ok) { showSaveStatus('info', other ? `Deleted ${cmName(c)}'s comment` : 'Comment deleted'); cmRender(ctx); }
+        };
         window.cmCancelReply = function(ctx) { cmState[ctx].replyTo = null; cmRender(ctx, true); document.getElementById(`${ctx}-comment-input`)?.focus(); };
         window.cmShowMore = function(ctx, id) { cmState[ctx].open.add(id); cmRender(ctx); };
         function cmGrow(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight + 2, 128) + 'px'; }
@@ -5246,6 +5331,7 @@
             if (e.key === 'Escape') {
                 if (listOpen) { e.preventDefault(); e.stopPropagation(); listEl.classList.add('hidden'); return; }
                 if (st.replyTo) { e.preventDefault(); e.stopPropagation(); cmCancelReply(ctx); return; }
+                if (st.editing) { e.preventDefault(); e.stopPropagation(); cmCancelEdit(ctx); return; }   // 2.26.0
             }
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); cmPost(ctx); }
         };
@@ -5257,6 +5343,15 @@
             if (!item) return;
             const st = cmState[ctx];
             const mentions = [...st.mentions.entries()].filter(([name]) => text.includes('@' + name)).map(([, email]) => email).filter((v, i, a) => a.indexOf(v) === i).slice(0, 20);
+            if (st.editing) {   // 2.26.0 FR-2: save the edit; only newly @mentioned people hear about it (E-4)
+                const c = cmList(ctx).find(x => x.id === st.editing);
+                if (!c || !cmCanEditC(ctx, c)) { cmCancelEdit(ctx); return; }
+                if (text === (c.text || '').trim()) { cmCancelEdit(ctx); return; }
+                const old = c.mentions || [], added = mentions.filter(e => !old.includes(e));
+                const ok = await editComment(roadmap, item, c, text, { kind, mentions: [...old, ...added].slice(0, 20), added });
+                if (ok) { cmCancelEdit(ctx); showSaveStatus('info', 'Comment updated'); }
+                return;
+            }
             const parentId = st.replyTo || null;
             const list = cmList(ctx);
             Object.assign(st, { replyTo: null, mentions: new Map(), draft: '' });
@@ -8190,7 +8285,7 @@
         // 2.24.2 Backend versions: the release that last changed firebase/firestore.rules / firebase/email-relay.gs.
         // Bump RULES_VERSION together with the rules' probe (match /rulesVersion/{v}), RELAY_VERSION with RELAY_VERSION in the relay;
         // tests/automated/backend-version.test.js fails when they disagree.
-        const RULES_VERSION = '2.24.2';
+        const RULES_VERSION = '2.26.0';
         const RELAY_VERSION = '2.24.2';
         let batchMail = null;   // entries written by the batch being built
         function notify(batch, to, kind, target, text, extra = {}) {
@@ -8408,6 +8503,45 @@
                 recipients.forEach(r => notify(batch, r.email, r.why, { type: kind, id: item.id, label: clip(label, 200), roadmapId: roadmap.id }, text, { commentId: id }));
                 batch.set(auditRef(aid), entry);
             }, 'add the comment');
+        }
+
+        // 2.26.0 (specs/comment-edit-delete.md): edit your comment (text, mentions, edit time; new mentions notified)
+        async function editComment(roadmap, item, c, text, opts = {}) {
+            const kind = opts.kind || 'milestone', label = kind === 'feedback' ? item.title : item.name;
+            const entry = auditEntry(roadmap, 'comment.edited', { type: kind, id: item.id, label }, []);
+            const fields = { text: clip(text, 2000), mentions: (opts.mentions || []).slice(0, 20) };
+            if (!useCloudPersistence || roadmap.isPreview) {
+                Object.assign(c, fields, { editedAt: new Date().toISOString() });
+                logDemo(entry);
+                scheduleRender();
+                return true;
+            }
+            const aid = newId('a'), col = kind === 'feedback' ? 'feedback' : 'milestones';
+            return commitBatch(batch => {
+                batch.update(wsRef('roadmaps', roadmap.id, col, item.id, 'comments', c.id), { ...fields, editedAt: serverTimestamp(), auditId: aid });
+                (opts.added || []).forEach(email => notify(batch, email, 'mention', { type: kind, id: item.id, label: clip(label, 200), roadmapId: roadmap.id }, text, { commentId: c.id }));
+                batch.set(auditRef(aid), entry);
+            }, 'save your edit');
+        }
+        // Delete = wipe and mark (the doc stays so replies keep their thread); the item's 💬 count drops by one
+        async function deleteComment(roadmap, item, c, opts = {}) {
+            const kind = opts.kind || 'milestone', label = kind === 'feedback' ? item.title : item.name;
+            const entry = auditEntry(roadmap, 'comment.deleted', { type: kind, id: item.id, label }, opts.other ? [{ f: 'author', to: clip(cmName(c), 120) }] : []);
+            const count = Math.max(0, (opts.list || []).filter(x => !x.deleted).length - 1);
+            const wipe = { text: '', mentions: [], reactions: {}, deleted: true, deletedBy: actor() };
+            if (!useCloudPersistence || roadmap.isPreview) {
+                Object.assign(c, wipe, { deletedAt: new Date().toISOString() });
+                item.commentCount = count;
+                logDemo(entry);
+                scheduleRender();
+                return true;
+            }
+            const aid = newId('a'), col = kind === 'feedback' ? 'feedback' : 'milestones';
+            return commitBatch(batch => {
+                batch.update(wsRef('roadmaps', roadmap.id, col, item.id, 'comments', c.id), { ...wipe, deletedAt: serverTimestamp(), auditId: aid });
+                batch.update(itemRef(roadmap.id, col, item.id), { commentCount: count, ...stamp(aid) });
+                batch.set(auditRef(aid), entry);
+            }, 'delete the comment');
         }
 
         // ---- Feedback ----
@@ -10408,6 +10542,8 @@
                     text = `${who} ${to ? `replied to ${escapeHtml(to)} on` : 'commented on'} ${e.target?.type === 'feedback' ? 'feedback ' : ''}${q(label)}${t ? `: <span class="text-slate-600">"${escapeHtml(t.length > 90 ? t.slice(0, 90) + '…' : t)}"</span>` : ''}`;
                     break;
                 }
+                case 'comment.edited': text = `${who} edited a comment on ${e.target?.type === 'feedback' ? 'feedback ' : ''}${q(label)}`; break;
+                case 'comment.deleted': { const a = changes.find(c => c.f === 'author')?.to; text = `${who} deleted ${a ? `${escapeHtml(a)}'s comment` : 'a comment'} on ${e.target?.type === 'feedback' ? 'feedback ' : ''}${q(label)}`; break; }
                 case 'roadmap.moved': text = `${who} moved ${q(label)} into the shared workspace`; break;
                 case 'roadmap.items_added': text = `${who} added ${escapeHtml(pluralize(Number(changes[0]?.to) || 0, 'item'))} to ${q(label)}`; break;
                 case 'roadmap.retention_set': text = `${who} set the Recycle Bin removal date of ${q(label)}`; break;
