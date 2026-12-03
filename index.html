@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.27.0" data-released="2026-12-03">
+    <meta name="mapit-version" content="2.27.1" data-released="2026-12-03">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -121,9 +121,9 @@
         .fb-mode[aria-pressed="true"] { background: #fff; color: #0359a1; box-shadow: 0 1px 2px rgba(15,23,42,.08); }
         .fb-card { transition: border-color .15s, box-shadow .15s; }
         .fb-card:hover, .fb-card:focus-visible { border-color: #bae0fd; box-shadow: 0 4px 14px rgba(2,112,199,.08); outline: none; }
-        .cm-flash { animation: cm-flash 2.2s ease-out; border-radius: .5rem; }
-        @keyframes cm-flash { 0%, 55% { background: #e0effe; box-shadow: 0 0 0 2px #7cc8fb; } 100% { background: transparent; box-shadow: 0 0 0 2px transparent; } }
-        @media (prefers-reduced-motion: reduce) { .cm-flash { animation: none; background: #e0effe; } }
+        .cm-flash { animation: cm-flash 3.5s ease-out; border-radius: .5rem; }
+        @keyframes cm-flash { 0%, 70% { background: #e0effe; box-shadow: 0 0 0 2px #36aaf5, 0 0 0 6px rgba(54,170,245,.18); } 100% { background: transparent; box-shadow: 0 0 0 2px transparent, 0 0 0 6px transparent; } }
+        @media (prefers-reduced-motion: reduce) { .cm-flash { animation: none; background: #e0effe; box-shadow: 0 0 0 2px #36aaf5; } }
         .cm-clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
         .fold-link { font-size: 11px; font-weight: 600; color: #0359a1; padding: .125rem 0; }
         .fold-link:hover { text-decoration: underline; }
@@ -4502,10 +4502,12 @@
         function readFeedbackLink() {
             const m = location.hash.match(/^#feedback=([^&]*)(.*)$/);
             if (!m) return null;
-            const tab = new URLSearchParams(m[2].replace(/^&/, '')).get('tab') === 'comments' ? 'comments' : null;   // 2.15.0 (emails)
+            const q = new URLSearchParams(m[2].replace(/^&/, ''));
+            const tab = q.get('tab') === 'comments' ? 'comments' : null;   // 2.15.0 (emails)
+            const commentId = q.get('comment') || null;   // 2.27.1: the comment the email is about
             const parts = m[1].split('/');
             if (parts.length !== 2 || !parts[0] || !parts[1]) return { invalid: true };
-            try { return { roadmapId: decodeURIComponent(parts[0]), feedbackId: decodeURIComponent(parts[1]), tab }; }
+            try { return { roadmapId: decodeURIComponent(parts[0]), feedbackId: decodeURIComponent(parts[1]), tab, commentId }; }
             catch (e) { return { invalid: true }; }
         }
 
@@ -4533,7 +4535,7 @@
             closeFeedbackPanel(false);
             switchView('feedback');
             if (!(roadmap.feedback || []).some(f => f.id === link.feedbackId)) showSaveStatus('info', 'That feedback item is no longer available.');
-            else if (link.tab === 'comments') openFeedbackComments(link.feedbackId, roadmap.id);
+            else if (link.tab === 'comments') { openFeedbackComments(link.feedbackId, roadmap.id); focusComment(link.commentId); }
             else openFeedbackPanel(link.feedbackId);
         }
 
@@ -4544,7 +4546,7 @@
             const q = new URLSearchParams(m[2].replace(/^&/, ''));
             const parts = m[1].split('/');
             if (parts.length !== 2 || !parts[0] || !parts[1]) return { invalid: true };
-            try { return { roadmapId: decodeURIComponent(parts[0]), id: decodeURIComponent(parts[1]), tab: ['comments', 'tasks'].includes(q.get('tab')) ? q.get('tab') : 'details', taskId: q.get('task') || null }; }
+            try { return { roadmapId: decodeURIComponent(parts[0]), id: decodeURIComponent(parts[1]), tab: ['comments', 'tasks'].includes(q.get('tab')) ? q.get('tab') : 'details', taskId: q.get('task') || null, commentId: q.get('comment') || null }; }
             catch (e) { return { invalid: true }; }
         }
         function dropItemLink() {
@@ -4563,7 +4565,9 @@
             if (!roadmap.itemsLoaded) return;
             dropItemLink();
             if (!(roadmap.items || []).some(i => i.id === link.id)) { showSaveStatus('info', gone); return; }
+            if (link.tab === 'comments') cmFocusId = link.commentId;
             openItemOn(roadmap.id, link.id, link.tab, link.taskId);
+            if (link.tab === 'comments') focusComment(link.commentId);
         }
 
         window.addEventListener('hashchange', () => {
@@ -5278,16 +5282,17 @@
         let cmFocusId = null;   // 2.25.1: a comment opened from the bell stays visible even in an older thread
         // 2.26.1: once its list shows, the comment opened from the bell scrolls into view and flashes briefly (like highlightTask)
         let cmFlash = { id: null, until: 0 };
+        function focusComment(id) { if (!id) return; cmFocusId = id; flashComment(id); }   // 2.27.1: email links + Activity lines
         async function flashComment(id) {
             const el = () => [...document.querySelectorAll(`.cm-comment[data-comment-id="${CSS.escape(id)}"]`)].find(e => e.offsetParent);
             await new Promise(r => setTimeout(r, 150));   // after the window's own scroll / focus
             for (let i = 0; i < 40; i++) {
                 const c = el();
                 if (c) {
-                    cmFlash = { id, until: Date.now() + 2200 };
+                    cmFlash = { id, until: Date.now() + 3500 };
                     c.scrollIntoView({ block: 'center', behavior: 'smooth' });
                     c.classList.remove('cm-flash'); void c.offsetWidth; c.classList.add('cm-flash');
-                    setTimeout(() => { if (cmFlash.id === id) cmFlash = { id: null, until: 0 }; el()?.classList.remove('cm-flash'); }, 2200);
+                    setTimeout(() => { if (cmFlash.id === id) cmFlash = { id: null, until: 0 }; el()?.classList.remove('cm-flash'); }, 3500);
                     return;
                 }
                 await new Promise(r => setTimeout(r, 100));
@@ -8450,7 +8455,7 @@
         // Bump RULES_VERSION together with the rules' probe (match /rulesVersion/{v}), RELAY_VERSION with RELAY_VERSION in the relay;
         // tests/automated/backend-version.test.js fails when they disagree.
         const RULES_VERSION = '2.27.0';
-        const RELAY_VERSION = '2.24.2';
+        const RELAY_VERSION = '2.27.1';
         let batchMail = null;   // entries written by the batch being built
         function notify(batch, to, kind, target, text, extra = {}) {
             if (!to || to === myEmail() || personOf({ email: to }).noAccess) return;
@@ -11054,8 +11059,11 @@
             }
             if (getActiveRoadmap()?.id !== roadmap.id) selectRoadmap(roadmap.id);
             if (type === 'roadmap') { switchView('roadmap'); return; }
+            const cid = e.action === 'comment.added' && e.id.startsWith('c-') ? e.id.slice(2) : null;   // the audit id is "c-" + the comment id
+            if (cid && type === 'milestone' && canEdit()) { cmFocusId = cid; openItemComments(e.target.id, roadmap.id); focusComment(cid); return; }
+            if (cid && type === 'feedback') { cmFocusId = cid; openFeedbackComments(e.target.id, roadmap.id); focusComment(cid); return; }
             if (type === 'milestone') { switchView('roadmap'); openItemDetails(e.target.id); return; }
-            if (type === 'feedback') { switchView('feedback'); editFeedbackItem(e.target.id); }
+            if (type === 'feedback') { switchView('feedback'); openFeedbackPanel(e.target.id); }
         };
 
         // ---- Audit log CSV: the whole scope, whatever the filters (FR-11) ----
