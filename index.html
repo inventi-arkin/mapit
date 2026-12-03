@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.26.0" data-released="2026-12-02">
+    <meta name="mapit-version" content="2.27.0" data-released="2026-12-03">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -116,6 +116,14 @@
         /* 2.25.1 History / comments fold (specs/history-comments-fold.md) */
         .fold-bar { width: 100%; display: flex; align-items: center; justify-content: center; gap: .375rem; padding: .45rem .75rem; border: 1px dashed #cbd5e1; border-radius: .6rem; background: #f8fafc; font-size: 11px; font-weight: 600; color: #475569; outline: none; }
         .fold-bar:hover, .fold-bar:focus-visible { background: #f0f7ff; border-color: #7cc8fb; color: #0359a1; }
+        /* 2.27.0 Feedback feed + window */
+        .fb-mode { color: #475569; }
+        .fb-mode[aria-pressed="true"] { background: #fff; color: #0359a1; box-shadow: 0 1px 2px rgba(15,23,42,.08); }
+        .fb-card { transition: border-color .15s, box-shadow .15s; }
+        .fb-card:hover, .fb-card:focus-visible { border-color: #bae0fd; box-shadow: 0 4px 14px rgba(2,112,199,.08); outline: none; }
+        .cm-flash { animation: cm-flash 2.2s ease-out; border-radius: .5rem; }
+        @keyframes cm-flash { 0%, 55% { background: #e0effe; box-shadow: 0 0 0 2px #7cc8fb; } 100% { background: transparent; box-shadow: 0 0 0 2px transparent; } }
+        @media (prefers-reduced-motion: reduce) { .cm-flash { animation: none; background: #e0effe; } }
         .cm-clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
         .fold-link { font-size: 11px; font-weight: 600; color: #0359a1; padding: .125rem 0; }
         .fold-link:hover { text-decoration: underline; }
@@ -742,16 +750,23 @@
                     <label class="block"><span class="sm:hidden block mb-1 text-[11px] font-semibold text-slate-500">Status</span><select id="feedback-status-filter" aria-label="Filter by status" onchange="renderFeedbackTable()" class="sm:max-w-[8rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"><option value="ALL">All statuses</option><option value="backlog">Backlog</option><option value="planned">Planned</option><option value="in-progress">In progress</option><option value="done">Done</option></select></label>
                     <label class="block"><span class="sm:hidden block mb-1 text-[11px] font-semibold text-slate-500">Category</span><select id="feedback-category-filter" aria-label="Filter by category" onchange="renderFeedbackTable()" class="sm:max-w-[8rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"><option value="ALL">All categories</option></select></label>
                     <label class="block"><span class="sm:hidden block mb-1 text-[11px] font-semibold text-slate-500">Submitted by</span><select id="feedback-submitter-filter" aria-label="Filter by submitter" onchange="renderFeedbackTable()" class="sm:max-w-[8rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"><option value="ALL">All submitters</option></select></label>
-                    <label class="lg:hidden block"><span class="sm:hidden block mb-1 text-[11px] font-semibold text-slate-500">Sort</span><select id="feedback-sort-select" aria-label="Sort" onchange="setFeedbackSortFromSelect(this.value)" class="sm:max-w-[8rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"></select></label>
+                    <label id="feedback-sort-label" class="lg:hidden block"><span class="sm:hidden block mb-1 text-[11px] font-semibold text-slate-500">Sort</span><select id="feedback-sort-select" aria-label="Sort" onchange="setFeedbackSortFromSelect(this.value)" class="sm:max-w-[8rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"></select></label>
                     <button type="button" onclick="closeFilterSheet()" class="sm:hidden ctl ctl-primary w-full justify-center">Show results</button>
                 </div>
-                <span class="w-full sm:w-auto sm:ml-auto flex items-center gap-2">
+                <span class="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2">
+                    <!-- 2.27.0 (specs/feedback-feed.md FR-2): Feed | Table, remembered on this device -->
+                    <span id="feedback-view-switch" role="group" aria-label="Feedback layout" class="inline-flex p-0.5 rounded-xl bg-slate-100 shrink-0">
+                        <button type="button" id="feedback-mode-feed" onclick="setFeedbackViewMode('feed')" aria-pressed="true" aria-label="Feed" title="Feed" class="fb-mode h-7 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"><i class="ph-bold ph-squares-four" aria-hidden="true"></i><span class="hidden sm:inline">Feed</span></button>
+                        <button type="button" id="feedback-mode-table" onclick="setFeedbackViewMode('table')" aria-pressed="false" aria-label="Table" title="Table" class="fb-mode h-7 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"><i class="ph-bold ph-list" aria-hidden="true"></i><span class="hidden sm:inline">Table</span></button>
+                    </span>
                     <span id="feedback-total-badge" class="text-[11px] text-slate-500 whitespace-nowrap">0 feedback</span>
                     <button onclick="openDataExportModal('feedback')" title="Export feedback (CSV / Excel / JSON)" aria-label="Export" class="ml-auto sm:ml-0 ctl ctl-icon ctl-quiet"><i class="ph-bold ph-download-simple" aria-hidden="true"></i></button>
                     <button onclick="openAddFeedbackModal()" class="feedback-add-only ctl ctl-primary"><i class="ph-bold ph-plus" aria-hidden="true"></i> Add feedback</button>
                 </span>
             </div>
 
+            <!-- 2.27.0 Feedback feed (specs/feedback-feed.md FR-1): review-style cards; the table below is the other layout -->
+            <div id="feedback-feed" class="hidden sm:flex-1 sm:min-h-0 sm:overflow-y-auto custom-scrollbar -mx-1 px-1 pb-2" aria-label="Feedback feed"></div>
             <!-- Feedback Table Container (ends after its last row unless the details panel is open: R-10) -->
             <div id="feedback-card" class="sm:flex-initial sm:min-h-0 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
                 <!-- Table Content + details panel (feedback-details-panel) -->
@@ -766,13 +781,16 @@
                         </tbody>
                     </table>
                 </div>
-                <aside id="feedback-panel" role="complementary" aria-label="Feedback details" class="hidden fixed inset-0 z-[45] sm:absolute sm:z-20 lg:left-auto lg:w-[26rem] lg:border-l xl:static xl:inset-auto xl:shrink-0 border-slate-200 bg-white flex-col min-h-0 lg:shadow-[-8px_0_24px_-16px_rgba(15,23,42,0.25)]"></aside>
                 </div>
             </div>
         </div>
 
     </main>
 
+    <!-- 2.27.0 Feedback detail window (specs/feedback-feed.md FR-3): the post left, comments right; full screen on phones -->
+    <div id="feedback-window" role="dialog" aria-modal="true" aria-labelledby="feedback-panel-title" class="hidden fixed inset-0 z-[45] bg-slate-900/40 backdrop-blur-xs flex items-stretch sm:items-center justify-center sm:p-4 lg:p-6">
+        <aside id="feedback-panel" aria-label="Feedback details" class="bg-white w-full h-full sm:h-[92vh] lg:h-[88vh] sm:max-w-[44rem] lg:max-w-[64rem] sm:rounded-2xl sm:border border-slate-200 shadow-2xl flex flex-col min-h-0 overflow-hidden"></aside>
+    </div>
     <!-- Activity panel (2.11.0, D-2): opened from the bell; Editors + Admins -->
     <!-- 2.18.0 Ask MapIt (specs/ai-assistant.md, design/ai-assistant.md D-2 / D-4): a right panel; a bottom sheet on phones -->
     <div id="assist-view" role="dialog" aria-modal="true" aria-labelledby="assist-title" class="hidden fixed inset-0 z-[56] bg-slate-900/20 items-end sm:items-stretch justify-end" onclick="if (event.target === this) closeAssist()">
@@ -3866,6 +3884,90 @@
             renderFeedbackTable();
         };
 
+        // ---- 2.27.0 Feedback feed (specs/feedback-feed.md FR-1 / FR-2) ----
+        let feedbackViewMode = (() => { try { return localStorage.getItem('mapit.feedbackView') === 'table' ? 'table' : 'feed'; } catch (e) { return 'feed'; } })();
+        let feedLimit = 20;
+        const feedMore = new Set();
+        function applyFeedbackViewMode() {
+            const feed = feedbackViewMode === 'feed';
+            document.getElementById('feedback-feed')?.classList.toggle('hidden', !feed);
+            document.getElementById('feedback-card')?.classList.toggle('hidden', feed);
+            document.getElementById('feedback-mode-feed')?.setAttribute('aria-pressed', String(feed));
+            document.getElementById('feedback-mode-table')?.setAttribute('aria-pressed', String(!feed));
+            document.getElementById('feedback-sort-label')?.classList.toggle('lg:hidden', !feed);   // the table sorts by its headers on desktop
+        }
+        window.setFeedbackViewMode = function(mode) {
+            feedbackViewMode = mode === 'table' ? 'table' : 'feed';
+            try { localStorage.setItem('mapit.feedbackView', feedbackViewMode); } catch (e) { /* private mode */ }
+            applyFeedbackViewMode();
+            renderFeedbackTable();
+        };
+        // Viewers open a deliverable's Details; Editors the Edit window (FR-1.5)
+        window.fbOpenDeliverable = function(id) {
+            closeFeedbackPanel(false);
+            if (canEditActive()) jumpToMilestone(id);
+            else { switchView('roadmap'); openItemDetails(id); }
+        };
+        function fbUnread(item) { return !!item.lastCommentAt && item.lastCommentBy !== myEmail() && toMillis(item.lastCommentAt) > (seenMap.get(cmKeyOf('feedback', item.id)) || 0); }
+        function feedCardHtml(item, roadmap) {
+            const s = feedbackSubmitter(item), p = s ? personOf({ email: s.email }) : null, id = escapeHtml(item.id);
+            const av = s ? avatarHtml({ email: s.email, name: s.name }, '', 'md').replace('w-6 h-6 text-[10px]', 'w-9 h-9 text-xs') : '<span class="w-9 h-9 rounded-full bg-slate-200 shrink-0" aria-hidden="true"></span>';
+            const ms = item.linkedMilestones || [];
+            const chips = ms.slice(0, 3).map(m => `<button type="button" onclick="fbOpenDeliverable('${escapeHtml(m.id)}')" class="inline-flex items-center gap-1 max-w-[16rem] px-2 py-0.5 rounded-lg bg-brand-50 border border-brand-100 hover:border-brand-300 text-[11px] font-semibold text-brand-700" title="${escapeHtml(`${m.name} · Target: ${formatMonthYear(m.date)}`)}"><i class="ph-bold ph-flag-pennant shrink-0" aria-hidden="true"></i><span class="truncate">${escapeHtml(m.name)}</span><span class="shrink-0 font-normal text-brand-600/80">· ${escapeHtml(formatMonthYear(m.date))}</span></button>`).join('')
+                + (ms.length > 3 ? `<span class="px-1.5 py-0.5 rounded-lg bg-slate-100 text-[11px] font-semibold text-slate-600" title="${escapeHtml(ms.slice(3).map(m => m.name).join(', '))}">+${ms.length - 3}</span>` : '');
+            const n = item.commentCount || 0, unread = fbUnread(item);
+            const edit = canEditFeedback(item) ? `<button type="button" onclick="editFeedbackItem('${id}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50" title="Edit" aria-label="Edit feedback"><i class="ph ph-pencil-simple" aria-hidden="true"></i></button><button type="button" onclick="deleteFeedbackItem('${id}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Delete" aria-label="Delete feedback"><i class="ph ph-trash" aria-hidden="true"></i></button>` : '';
+            return `<article class="fb-card bg-white rounded-2xl border border-slate-200 p-4 cursor-pointer" data-fb-card="${id}" tabindex="0" aria-label="${escapeHtml(item.title)}">
+                <div class="flex items-center gap-2.5">${av}<div class="min-w-0 flex-1"><p class="text-xs font-bold text-slate-900 truncate">${s ? escapeHtml(s.name) : 'Unknown'}${p?.position ? ` <span class="font-normal text-slate-400">· ${escapeHtml(p.position)}</span>` : ''}</p>
+                    <p class="text-[11px] text-slate-500 truncate">${toMillis(item.createdAt) ? `<span title="${escapeHtml(formatPHT(item.createdAt))}">${escapeHtml(formatRelativeTime(item.createdAt))}</span>` : ''}${item.source ? ` · ${escapeHtml(item.source)}` : ''}</p></div>${edit}</div>
+                <h3 class="mt-2.5 text-[15px] font-black text-slate-900 leading-snug break-words">${escapeHtml(item.title)}</h3>
+                <div class="mt-1 flex flex-wrap items-center gap-1.5"><span class="px-2 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700 break-all">${escapeHtml(item.category || '')}</span>${statusBadge(item.derivedStatus, item.statusLabel)}</div>
+                ${item.description ? `<p class="fb-card-text mt-2 text-[13px] text-slate-700 leading-relaxed whitespace-pre-wrap break-words" id="fb-card-text-${id}">${escapeHtml(item.description)}</p>` : ''}
+                ${chips ? `<div class="mt-2.5 flex flex-wrap gap-1.5">${chips}</div>` : ''}
+                <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center gap-1.5 flex-wrap">${cmReactionsHtml('fbpost', item)}
+                    <button type="button" onclick="openFeedbackComments('${id}')" class="fb-card-comments ml-auto inline-flex items-center gap-1 h-7 px-2 rounded-lg text-xs font-semibold ${unread ? 'text-brand-700 bg-brand-50' : 'text-slate-500 hover:bg-slate-50'}" aria-label="${pluralize(n, 'comment')}${unread ? ', new' : ''}" title="${pluralize(n, 'comment')}"><i class="ph-bold ph-chat-circle" aria-hidden="true"></i>${n}${unread ? '<span class="w-1.5 h-1.5 rounded-full bg-brand-500" aria-hidden="true"></span>' : ''}</button></div>
+            </article>`;
+        }
+        function renderFeedbackFeed(list, roadmap, total) {
+            applyFeedbackViewMode();
+            const box = document.getElementById('feedback-feed');
+            if (!box || feedbackViewMode !== 'feed') return;
+            const top = box.scrollTop;
+            const cards = list.slice(0, feedLimit).map(item => feedCardHtml(item, roadmap)).join('');
+            const empty = !total ? `<div class="py-14 text-center text-slate-500"><i class="ph ph-chat-centered-text text-3xl text-slate-300" aria-hidden="true"></i><p class="mt-1 text-xs font-medium">No feedback yet. Share the first idea.</p><button type="button" onclick="openAddFeedbackModal()" class="feedback-add-only mt-3 text-xs text-brand-600 hover:underline font-bold inline-flex items-center gap-1"><i class="ph-bold ph-plus" aria-hidden="true"></i> Add feedback</button></div>`
+                : `<div class="py-14 text-center text-slate-500"><p class="text-xs font-medium">Nothing matches these filters.</p><button type="button" onclick="resetFilters('feedback'); document.getElementById('feedback-search-input').value = ''; renderFeedbackTable()" class="mt-3 text-xs text-brand-600 hover:underline font-bold">Clear filters</button></div>`;
+            box.innerHTML = `<div class="max-w-[44rem] mx-auto space-y-3">${list.length ? cards : empty}${list.length > feedLimit ? `<button type="button" onclick="feedShowMore()" class="w-full py-2 rounded-xl border border-dashed border-slate-300 bg-white text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700">Show ${Math.min(20, list.length - feedLimit)} more</button>` : ''}</div>`;
+            box.scrollTop = top;
+            // See more on descriptions taller than 4 lines (measured on screen, like comments)
+            box.querySelectorAll('.fb-card-text').forEach(p => {
+                if (!p.offsetParent) return;
+                const lh = parseFloat(getComputedStyle(p).lineHeight) || 21;
+                if (p.scrollHeight <= lh * 4 + 2) return;
+                const fid = p.closest('[data-fb-card]').dataset.fbCard, open = feedMore.has(fid);
+                p.classList.toggle('cm-clamp', !open);
+                p.insertAdjacentHTML('afterend', `<button type="button" class="fold-link fb-see-more" aria-expanded="${open}" aria-controls="${p.id}" onclick="fbSeeMore(this, '${escapeHtml(fid)}')">${open ? 'See less' : 'See more'}</button>`);
+            });
+        }
+        window.feedShowMore = function() { feedLimit += 20; renderFeedbackTable(); };
+        window.fbSeeMore = function(btn, fid) {
+            const p = btn.previousElementSibling, open = p.classList.toggle('cm-clamp') === false;
+            if (open) feedMore.add(fid); else feedMore.delete(fid);
+            btn.textContent = open ? 'See less' : 'See more';
+            btn.setAttribute('aria-expanded', String(open));
+        };
+        document.getElementById('feedback-feed')?.addEventListener('click', e => {
+            if (e.target.closest('button, a, input, select, textarea')) return;
+            const card = e.target.closest('[data-fb-card]');
+            if (!card || (String(window.getSelection?.() || '').trim() && card.contains(window.getSelection().anchorNode))) return;
+            openFeedbackPanel(card.dataset.fbCard);
+        });
+        document.getElementById('feedback-feed')?.addEventListener('keydown', e => {
+            const card = e.target.closest?.('[data-fb-card]');
+            if (!card || e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            openFeedbackPanel(card.dataset.fbCard);
+        });
+
         window.renderFeedbackTable = function() {
             if (!feedbackTableBody) return;
             const activeRoadmap = getActiveRoadmap();
@@ -3915,6 +4017,7 @@
 
             sortFeedback(filtered, activeRoadmap);
             feedbackOrder = filtered.map(f => f.id);
+            renderFeedbackFeed(filtered, activeRoadmap, allFeedback.length);   // 2.27.0
             if (feedbackTotalBadge) {
                 const narrowed = query || statusFilter !== 'ALL' || catFilter !== 'ALL' || submitterFilter !== 'ALL';
                 feedbackTotalBadge.textContent = narrowed ? `${filtered.length} of ${allFeedback.length} feedback` : `${allFeedback.length} feedback`;
@@ -3977,8 +4080,9 @@
                        </button></div>`
                     : '';
 
+                const rxSum = REACTIONS.map(e => [e, Object.values(item.reactions || {}).filter(v => Array.isArray(v) && v.includes(e)).length]).filter(([, n]) => n).map(([e, n]) => `${e} ${n}`).join(' · ');
                 tr.innerHTML = `
-                    <td class="py-3 px-3 sm:px-4 font-bold text-slate-800 max-lg:w-full max-lg:max-w-0">
+                    <td class="py-3 px-3 sm:px-4 font-bold text-slate-800 max-lg:w-full max-lg:max-w-0">${rxSum ? `<span class="fb-rx-sum float-right ml-2 text-[11px] font-normal text-slate-500 whitespace-nowrap" title="Reactions">${rxSum}</span>` : ''}
                         <div class="feedback-title text-xs font-bold text-slate-900 truncate max-w-[8.5rem] min-[340px]:max-w-[11rem] min-[400px]:max-w-[14rem] sm:max-w-[30rem] lg:max-w-[13rem] xl:max-w-[16rem]">${escapeHtml(item.title)}</div>
                         <p class="feedback-desc text-[11px] font-normal text-slate-500 mt-0.5 truncate max-w-[8.5rem] min-[340px]:max-w-[11rem] min-[400px]:max-w-[14rem] sm:max-w-[30rem] lg:max-w-[13rem] xl:max-w-[16rem]">${item.description ? escapeHtml(item.description) : '&nbsp;'}</p>
                         <div class="fb-subline lg:hidden mt-1.5 flex flex-nowrap items-center gap-1.5 font-normal max-w-[8.5rem] min-[340px]:max-w-[11rem] min-[400px]:max-w-[14rem] sm:max-w-[30rem]">
@@ -4138,6 +4242,13 @@
             });
         }
 
+        let fbHistOpen = false;   // 2.27.0: History is folded under its heading in the window
+        window.toggleFbHistory = function() {
+            fbHistOpen = !fbHistOpen;
+            document.getElementById('fbw-hist')?.classList.toggle('hidden', !fbHistOpen);
+            const t = document.getElementById('fbw-hist-toggle');
+            if (t) { t.setAttribute('aria-expanded', String(fbHistOpen)); t.querySelector('i').className = `ph-bold ${fbHistOpen ? 'ph-caret-down' : 'ph-caret-right'}`; }
+        };
         function renderFeedbackPanelHistory() {
             const box = document.getElementById('feedback-panel-history');
             if (!box || !feedbackPanel) return;
@@ -4148,6 +4259,7 @@
             }
             const entries = useCloudPersistence && !getActiveRoadmap()?.isPreview ? feedbackPanelHistory.entries : demoAuditLog.filter(e => e.target?.id === feedbackPanel.id);
             box.innerHTML = feedbackHistoryHtml(entries, 'fbp:' + feedbackPanel.id);
+            const hc = document.getElementById('fbw-hist-count'); if (hc) hc.textContent = String(entries.length);
         }
 
         function canCopyFeedbackLink(roadmap) {
@@ -4163,15 +4275,13 @@
             });
         }
 
-        // Narrow the table while the panel sits beside it; drop Related too if it would still scroll sideways (FR-16)
+        // 2.27.0: the details open in a window now, so the table keeps its full width
         function fitFeedbackTable() {
             const table = document.getElementById('feedback-table');
             const wrap = document.getElementById('feedback-table-wrap');
             if (!table || !wrap || feedbackView?.classList.contains('hidden')) return;
             // Beside the table from xl; below that the panel floats over the table, which keeps its full width
-            table.classList.toggle('fb-panel-open', !!feedbackPanel && window.innerWidth >= 1280);
-            table.classList.remove('fb-tight');
-            if (feedbackPanel && wrap.scrollWidth > wrap.clientWidth + 1) table.classList.add('fb-tight');
+            table.classList.remove('fb-panel-open', 'fb-tight');
             // The active sort's column is hidden at this width (the Sort select shows it below lg)
             const chip = document.getElementById('feedback-sort-chip');
             if (chip) {
@@ -4196,11 +4306,8 @@
                 return;
             }
             const open = !!feedbackPanel;
-            panel.classList.toggle('hidden', !open);
-            panel.classList.toggle('flex', open);
-            document.body.classList.toggle('overflow-hidden', open && window.innerWidth < 640);
-            // R-10: the card ends after its last row, but takes the full height while the panel is open
-            document.getElementById('feedback-card')?.classList.toggle('sm:flex-1', open);
+            document.getElementById('feedback-window')?.classList.toggle('hidden', !open);   // 2.27.0: a centred window
+            document.body.classList.toggle('overflow-hidden', open);
             if (!open) { panel.innerHTML = ''; feedbackPanelHtml = ''; fitFeedbackTable(); return; }
 
             const item = (roadmap.feedback || []).find(f => f.id === feedbackPanel.id);
@@ -4231,7 +4338,7 @@
                 const s = feedbackSubmitter(item);
                 const milestones = derived.milestones.map(m => {
                     const rank = rankOf(roadmap, m.id);
-                    return `<button type="button" onclick="jumpToMilestone('${escapeHtml(m.id)}')" title="Open in the Editor" class="fb-panel-milestone w-full flex items-center gap-2 px-2.5 py-2 rounded-xl border border-slate-200 hover:border-brand-300 hover:bg-brand-50/50 text-left transition-colors">
+                    return `<button type="button" onclick="fbOpenDeliverable('${escapeHtml(m.id)}')" title="${canEditActive() ? 'Open in the Editor' : 'Open its details'}" class="fb-panel-milestone w-full flex items-center gap-2 px-2.5 py-2 rounded-xl border border-slate-200 hover:border-brand-300 hover:bg-brand-50/50 text-left transition-colors">
                         ${rank ? `<span class="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">#${rank}</span>` : ''}
                         <span class="flex-1 min-w-0 truncate text-xs font-semibold text-slate-800">${escapeHtml(m.name)}</span>
                         ${m.owner?.email ? avatarHtml(m.owner, 'Owner', 'sm') : ''}
@@ -4239,48 +4346,55 @@
                         <span class="shrink-0 text-[11px] text-slate-500 w-16 text-right">${escapeHtml(formatMonthYear(m.date))}</span>
                         <i class="ph ph-arrow-up-right text-slate-400 shrink-0" aria-hidden="true"></i></button>`;
                 }).join('');
-                const navBtn = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-white border border-transparent hover:border-slate-200 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1';
+                const navBtn = 'w-8 h-8 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none inline-flex items-center justify-center';
+                const pp = s ? personOf({ email: s.email }) : null;
+                const av = s ? avatarHtml({ email: s.email, name: s.name }, '', 'md').replace('w-6 h-6 text-[10px]', 'w-10 h-10 text-xs') : '';
                 html = `
-                    <header class="px-5 pt-4 pb-3 flex items-start gap-2 shrink-0">
-                        <button type="button" onclick="closeFeedbackPanel()" class="lg:hidden -ml-1.5 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Back to the list"><i class="ph-bold ph-arrow-left text-lg" aria-hidden="true"></i></button>
-                        <div class="flex-1 min-w-0">
-                            <p class="text-[11px] font-semibold text-slate-500 mb-1">Feedback details${idx >= 0 ? ` · ${idx + 1} of ${feedbackOrder.length}` : ' · not in the current filter'}</p>
-                            <h3 id="feedback-panel-title" tabindex="-1" class="text-base font-bold text-slate-900 leading-snug break-words outline-none">${escapeHtml(item.title)}</h3>
-                            <div class="mt-2 flex flex-wrap items-center gap-1.5">
-                                <span class="px-2 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700 break-all">${escapeHtml(item.category)}</span>
-                                ${statusBadge(derived.status, derived.label)}
-                            </div>
-                        </div>
+                    <header class="px-3 sm:px-4 py-2 flex items-center gap-1 border-b border-slate-100 shrink-0">
+                        <button type="button" onclick="closeFeedbackPanel()" class="sm:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Back to the list"><i class="ph-bold ph-arrow-left text-lg" aria-hidden="true"></i></button>
+                        <p class="text-[11px] font-semibold text-slate-500 truncate">Feedback${idx >= 0 ? ` · ${idx + 1} of ${feedbackOrder.length}` : ' · not in the current filter'}</p>
+                        <span class="ml-auto"></span>
+                        <button type="button" id="feedback-panel-prev" onclick="stepFeedbackPanel(-1)" ${prevId ? '' : 'disabled'} class="${navBtn}" title="Previous (←)" aria-label="Previous feedback"><i class="ph-bold ph-caret-left" aria-hidden="true"></i></button>
+                        <button type="button" id="feedback-panel-next" onclick="stepFeedbackPanel(1)" ${nextId ? '' : 'disabled'} class="${navBtn}" title="Next (→)" aria-label="Next feedback"><i class="ph-bold ph-caret-right" aria-hidden="true"></i></button>
                         ${canCopyFeedbackLink(roadmap) ? `<div class="relative shrink-0">
-                            <button type="button" id="feedback-copy-link" onclick="copyFeedbackLink()" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-brand-50" title="Copy link to this feedback" aria-label="Copy link"><i class="ph-bold ph-link text-base" aria-hidden="true"></i></button>
+                            <button type="button" id="feedback-copy-link" onclick="copyFeedbackLink()" class="w-8 h-8 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-brand-50 inline-flex items-center justify-center" title="Copy link to this feedback" aria-label="Copy link"><i class="ph-bold ph-link text-base" aria-hidden="true"></i></button>
                             <div id="feedback-link-fallback" class="hidden absolute right-0 top-full mt-1 z-30 w-72 p-2.5 bg-white border border-slate-200 rounded-xl shadow-lg">
                                 <input id="feedback-link-input" readonly aria-label="Link to this feedback" class="w-full px-2 py-1.5 text-[11px] border border-slate-200 rounded-lg bg-slate-50 text-slate-700">
                                 <p class="text-[11px] text-slate-500 mt-1.5">Press Ctrl+C to copy</p>
                             </div></div>` : ''}
-                        <button type="button" onclick="closeFeedbackPanel()" class="hidden lg:inline-flex shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" title="Close (Esc)" aria-label="Close details"><i class="ph-bold ph-x text-base" aria-hidden="true"></i></button>
+                        <button type="button" data-dialog-close onclick="closeFeedbackPanel()" class="hidden sm:inline-flex w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 items-center justify-center" title="Close (Esc)" aria-label="Close details"><i class="ph-bold ph-x text-base" aria-hidden="true"></i></button>
                     </header>
-                    <div class="flex-1 overflow-y-auto min-h-0 custom-scrollbar">
-                        <dl class="px-5 pb-4 grid grid-cols-[6.5rem_1fr] gap-y-1.5 text-xs">
-                            <dt class="text-slate-500">Source</dt><dd class="text-slate-800 font-medium break-words min-w-0">${item.source ? escapeHtml(item.source) : '<span class="text-slate-400">—</span>'}</dd>
-                            <dt class="text-slate-500">Submitted by</dt><dd class="text-slate-800 font-medium min-w-0">${s ? `<span title="${escapeHtml(s.email)}">${escapeHtml(s.name)}</span>` : '<span class="text-slate-500 font-normal">unknown (before 2.1)</span>'}</dd>
-                            <dt class="text-slate-500">Date</dt><dd class="text-slate-800">${toMillis(item.createdAt) ? escapeHtml(formatPHT(item.createdAt)) : '<span class="text-slate-400">—</span>'}</dd>
-                        </dl>
-                        ${feedbackPanelSection('Description', item.description ? `<p class="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(item.description)}</p>` : '<p class="text-xs text-slate-400 italic">No description</p>')}
-                        ${feedbackPanelSection(`Linked deliverables (${derived.milestones.length})`, derived.milestones.length ? `<div class="space-y-1.5">${milestones}</div>` : '<p class="text-xs text-slate-500 italic">Not linked to any milestone</p>')}
-                        ${feedbackPanelSection('Comments <span id="fb-comments-count" class="ml-1 normal-case tracking-normal px-1.5 rounded-full bg-slate-100 text-slate-600"></span>', '<div id="fb-comments-list" class="space-y-3"></div>')}
-                        ${feedbackPanelSection('History', '<div id="feedback-panel-history" class="space-y-2"></div>')}
-                    </div>
-                    <div id="fb-comment-box" class="px-4 pt-2.5 pb-2 border-t border-slate-200 bg-white shrink-0"></div>
-                    <footer class="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex items-center gap-2 shrink-0">
-                        <div class="flex items-center gap-1">
-                            <button type="button" id="feedback-panel-prev" onclick="stepFeedbackPanel(-1)" ${prevId ? '' : 'disabled'} class="${navBtn}" title="Previous (↑)"><i class="ph-bold ph-caret-left" aria-hidden="true"></i> Previous</button>
-                            <button type="button" id="feedback-panel-next" onclick="stepFeedbackPanel(1)" ${nextId ? '' : 'disabled'} class="${navBtn}" title="Next (↓)">Next <i class="ph-bold ph-caret-right" aria-hidden="true"></i></button>
+                    <div class="fbw-body flex-1 min-h-0 overflow-y-auto custom-scrollbar lg:overflow-hidden lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                        <div class="lg:flex lg:flex-col lg:min-h-0 lg:border-r border-slate-100">
+                            <div class="fbw-post lg:flex-1 lg:min-h-0 lg:overflow-y-auto custom-scrollbar px-5 sm:px-6 py-5">
+                                <div class="flex items-center gap-2.5">${av}<div class="min-w-0"><p class="text-[13px] font-bold text-slate-900 truncate">${s ? `<span title="${escapeHtml(s.email)}">${escapeHtml(s.name)}</span>` : '<span class="font-normal text-slate-500">Unknown (before 2.1)</span>'}${pp?.position ? ` <span class="font-normal text-slate-400">· ${escapeHtml(pp.position)}</span>` : ''}</p>
+                                    <p class="text-[11px] text-slate-500">${toMillis(item.createdAt) ? escapeHtml(formatPHT(item.createdAt)) : ''}${item.source ? ` · ${escapeHtml(item.source)}` : ''}</p></div></div>
+                                <h3 id="feedback-panel-title" tabindex="-1" class="mt-3 text-xl font-black text-slate-900 leading-tight break-words outline-none">${escapeHtml(item.title)}</h3>
+                                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                    <span class="px-2 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700 break-all">${escapeHtml(item.category)}</span>
+                                    ${statusBadge(derived.status, derived.label)}
+                                </div>
+                                ${item.description ? `<p class="mt-3 text-[13.5px] text-slate-700 leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(item.description)}</p>` : '<p class="mt-3 text-xs text-slate-400 italic">No description</p>'}
+                                <h4 class="mt-5 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Linked deliverables (${derived.milestones.length})</h4>
+                                ${derived.milestones.length ? `<div class="space-y-1.5">${milestones}</div>` : '<p class="text-xs text-slate-500 italic">Not linked to any deliverable yet</p>'}
+                                <div class="mt-4 flex items-center gap-1.5 flex-wrap">${cmReactionsHtml('fbpost', item)}</div>
+                                <button type="button" id="fbw-hist-toggle" onclick="toggleFbHistory()" aria-expanded="${fbHistOpen}" aria-controls="fbw-hist" class="mt-5 w-full flex items-center justify-between py-2 border-t border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-700">History <span id="fbw-hist-count" class="ml-1 mr-auto normal-case tracking-normal px-1.5 rounded-full bg-slate-100 text-slate-600"></span><i class="ph-bold ${fbHistOpen ? 'ph-caret-down' : 'ph-caret-right'}" aria-hidden="true"></i></button>
+                                <div id="fbw-hist" class="${fbHistOpen ? '' : 'hidden'} pt-1"><div id="feedback-panel-history" class="space-y-2"></div></div>
+                            </div>
+                            <footer class="px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex items-center gap-2 shrink-0">
+                                ${canEditFeedback(item) ? `<button type="button" onclick="deleteFeedbackItem('${escapeHtml(item.id)}')" class="ctl ctl-quiet !text-rose-600" aria-label="Delete feedback"><i class="ph-bold ph-trash" aria-hidden="true"></i> Delete</button>
+                                    <button type="button" onclick="editFeedbackItem('${escapeHtml(item.id)}')" class="ml-auto px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5"><i class="ph-bold ph-pencil-simple" aria-hidden="true"></i> Edit</button>`
+                                    : '<span class="ml-auto text-[11px] text-slate-500 flex items-center gap-1"><i class="ph ph-eye" aria-hidden="true"></i> View only</span>'}
+                            </footer>
                         </div>
-                        ${canEditFeedback(item) ? `<div class="ml-auto flex items-center gap-1.5">
-                            <button type="button" onclick="deleteFeedbackItem('${escapeHtml(item.id)}')" class="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50" title="Delete" aria-label="Delete feedback"><i class="ph ph-trash text-base" aria-hidden="true"></i></button>
-                            <button type="button" onclick="editFeedbackItem('${escapeHtml(item.id)}')" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5"><i class="ph-bold ph-pencil-simple" aria-hidden="true"></i> Edit</button></div>`
-                            : '<span class="ml-auto text-[11px] text-slate-500 flex items-center gap-1"><i class="ph ph-eye" aria-hidden="true"></i> View only</span>'}
-                    </footer>`;
+                        <div class="flex flex-col lg:min-h-0 bg-slate-50/60 border-t lg:border-t-0 border-slate-100">
+                            <div id="fbw-comments-scroll" class="lg:flex-1 lg:min-h-0 lg:overflow-y-auto custom-scrollbar px-5 py-4">
+                                <h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">Comments <span id="fb-comments-count" class="ml-1 normal-case tracking-normal px-1.5 rounded-full bg-slate-100 text-slate-600"></span></h4>
+                                <div id="fb-comments-list" class="space-y-3"></div>
+                            </div>
+                            <div id="fb-comment-box" class="sticky bottom-0 lg:static px-4 pt-2.5 pb-2 border-t border-slate-200 bg-white empty:hidden"></div>
+                        </div>
+                    </div>`;
                 panel.setAttribute('aria-label', `Feedback details: ${item.title}`);
             }
             // Only redraw when something changed, so focus and scroll inside the panel stay put
@@ -4308,7 +4422,11 @@
             if (changed) { startFeedbackPanelHistory(roadmap, id); cmStartFeedback(roadmap, id); feedbackPanelHtml = ''; }
             syncFeedbackSelection();
             renderFeedbackPanel();
-            if (changed) document.getElementById('feedback-panel')?.querySelector('.overflow-y-auto')?.scrollTo(0, 0);
+            if (changed) {
+                document.getElementById('feedback-panel')?.querySelector('.overflow-y-auto')?.scrollTo(0, 0);
+                document.querySelector('#feedback-panel .fbw-post')?.scrollTo(0, 0);
+                const cs = document.getElementById('fbw-comments-scroll'); if (cs) cs.scrollTop = cs.scrollHeight;   // 2.27.0: newest comments in view
+            }
             feedbackTableBody?.querySelector(`tr[data-fb-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
             if (focus) document.getElementById('feedback-panel-title')?.focus();
         };
@@ -4321,7 +4439,7 @@
             cmStopFeedback();
             syncFeedbackSelection();
             renderFeedbackPanel();
-            if (returnFocus) feedbackTableBody?.querySelector(`tr[data-fb-id="${CSS.escape(id)}"]`)?.focus();
+            if (returnFocus) (feedbackViewMode === 'feed' ? document.querySelector(`[data-fb-card="${CSS.escape(id)}"]`) : feedbackTableBody?.querySelector(`tr[data-fb-id="${CSS.escape(id)}"]`))?.focus();
         };
 
         window.stepFeedbackPanel = function(direction) {
@@ -4363,21 +4481,20 @@
         });
         // Esc closes; ↑ / ↓ step through items while focus is in the panel (FR-2, FR-4)
         document.addEventListener('keydown', e => {
-            if (!feedbackPanel || visibleDialogs().length) return;
+            if (!feedbackPanel || visibleDialogs().some(d => d.id !== 'feedback-window')) return;
             const panel = document.getElementById('feedback-panel');
             if (e.key === 'Escape') {
                 const fallback = document.getElementById('feedback-link-fallback');
-                if (fallback && !fallback.classList.contains('hidden')) { fallback.classList.add('hidden'); document.getElementById('feedback-copy-link')?.focus(); return; }
+                if (fallback && !fallback.classList.contains('hidden')) { e.stopImmediatePropagation(); fallback.classList.add('hidden'); document.getElementById('feedback-copy-link')?.focus(); }
+                return;   // otherwise the dialog's Esc clicks ✕
+            }
+            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) && panel?.contains(e.target) && !e.target.matches('input, textarea, select, [contenteditable]')) {
                 e.preventDefault();
-                closeFeedbackPanel();
-            } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && panel?.contains(e.target) && !e.target.matches('input, textarea, select')) {
-                e.preventDefault();
-                stepFeedbackPanel(e.key === 'ArrowDown' ? 1 : -1);
+                stepFeedbackPanel(e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1);
             }
         });
         window.addEventListener('resize', () => {
             if (!feedbackPanel) return;
-            document.body.classList.toggle('overflow-hidden', window.innerWidth < 640);
             fitFeedbackTable();
         });
 
@@ -4970,6 +5087,7 @@
             return { kind: 'milestone', roadmap, item: (roadmap.items || []).find(i => i.id === id) || null };
         }
         function cmList(ctx) {
+            if (ctx === 'fbpost') return getActiveRoadmap()?.feedback || [];   // 2.27.0: reactions on feedback posts
             const { item, roadmap } = cmCtx(ctx);
             if (!item) return [];
             const cloud = useCloudPersistence && !roadmap.isPreview;
@@ -5001,8 +5119,8 @@
             const time = c.originalTimestamp || c.at || c.timestamp;
             const isNew = !!c.by?.email && c.by.email !== myEmail() && toMillis(time) > seenAt;
             const movedBy = c.originalAuthor && c.by?.name ? ` · moved by ${c.by.name}` : '';
-            const editing = cmState[ctx].editing === c.id;
-            return `<div class="cm-comment flex gap-2 ${isNew ? 'cm-new border-l-2 border-brand-500 pl-2 -ml-2.5' : ''} ${editing ? 'cm-editing bg-brand-50/60 ring-1 ring-brand-200 rounded-lg -mx-1.5 px-1.5 py-1' : ''}" data-comment-id="${escapeHtml(c.id)}">
+            const editing = cmState[ctx].editing === c.id, flash = cmFlash.id === c.id && Date.now() < cmFlash.until;
+            return `<div class="cm-comment ${flash ? 'cm-flash' : ''} flex gap-2 ${isNew ? 'cm-new border-l-2 border-brand-500 pl-2 -ml-2.5' : ''} ${editing ? 'cm-editing bg-brand-50/60 ring-1 ring-brand-200 rounded-lg -mx-1.5 px-1.5 py-1' : ''}" data-comment-id="${escapeHtml(c.id)}">
                 ${avatarHtml(c.by?.email ? c.by : { email: cmName(c), name: cmName(c) }, 'Author', 'sm')}
                 <div class="flex-1 min-w-0"><div class="flex items-center gap-2 text-[11px] min-w-0"><b class="text-slate-900 min-w-0 truncate" title="${escapeHtml(c.by?.email && !c.originalAuthor ? `${personLabel(personOf(c.by))} (${c.by.email})` : '')}">${escapeHtml(cmName(c))}</b><span class="text-slate-400" title="${escapeHtml(formatPHT(time))}">${escapeHtml(formatRelativeTime(time))}${escapeHtml(movedBy)}</span>${c.editedAt ? `<span class="cm-edited text-slate-400" title="Edited ${escapeHtml(formatPHT(c.editedAt))}">· edited</span>` : ''}${isNew ? '<span class="cm-new-tag text-[10px] font-bold text-brand-700">New</span>' : ''}</div>
                 <p class="cm-text text-xs text-slate-700 leading-relaxed whitespace-pre-wrap break-words">${cmFormat(c)}</p>
@@ -5018,7 +5136,10 @@
         const rxKey = email => String(email || '').toLowerCase().replace(/\./g, ',');   // map keys can't hold dots in a field path
         const rxEmail = key => key.replace(/,/g, '.');
         const rxNotified = new Set();   // "<comment>|<emoji>": one bell line per session (spec F-3)
-        function cmCanReact(ctx) { return cmCanWrite(ctx); }   // R-4: whoever can comment there (and so sees the comments)
+        function cmCanReact(ctx) {
+            if (ctx === 'fbpost') { const r = getActiveRoadmap(); return !!r && !r.deletedAt && !r.isPreview && (!useCloudPersistence ? !!currentUser : !!myRole && myRole !== 'blocked'); }
+            return cmCanWrite(ctx);
+        }   // R-4: whoever can comment there (and so sees the comments)
         function cmReactionsHtml(ctx, c) {
             const can = cmCanReact(ctx), mine = rxKey(myEmail()), rx = c.reactions || {};
             const chips = REACTIONS.map(e => {
@@ -5079,6 +5200,7 @@
         // Toggle your reaction; saved as reactions.<your key> only (the rules allow nothing else), bell line on add (F-3)
         window.cmReact = async function(ctx, cid, emoji) {
             if (!REACTIONS.includes(emoji) || !cmCanReact(ctx)) return;
+            if (ctx === 'fbpost') return fbReact(cid, emoji);
             const { kind, roadmap, item } = cmCtx(ctx);
             const c = cmList(ctx).find(x => x.id === cid);
             if (!item || !c) return;
@@ -5100,6 +5222,25 @@
             if (ok && tell) rxNotified.add(cid + '|' + emoji);
             if (!ok) apply(before);
         };
+        // 2.27.0 (specs/feedback-feed.md FR-4): react to a feedback post; the submitter hears once per emoji per session (bell only)
+        async function fbReact(fid, emoji) {
+            const roadmap = getActiveRoadmap(), item = (roadmap?.feedback || []).find(x => x.id === fid);
+            if (!item) return;
+            const key = rxKey(myEmail()), before = (item.reactions || {})[key] || [];
+            const adding = !before.includes(emoji);
+            const after = adding ? REACTIONS.filter(e => before.includes(e) || e === emoji) : before.filter(e => e !== emoji);
+            const apply = list => { item.reactions = { ...(item.reactions || {}), [key]: list }; feedbackPanelHtml = ''; renderFeedbackTable(); renderFeedbackPanel(); };
+            apply(after);
+            if (!useCloudPersistence || roadmap.isPreview) return;
+            const author = feedbackSubmitter(item)?.email;
+            const tell = adding && author && author !== myEmail() && !rxNotified.has(fid + '|' + emoji);
+            const ok = await commitBatch(batch => {
+                batch.update(itemRef(roadmap.id, 'feedback', fid), { ['reactions.' + key]: after });
+                if (tell) notify(batch, author, 'reaction', { type: 'feedback', id: fid, label: clip(item.title, 200), roadmapId: roadmap.id }, clip(item.title, 200), { detail: emoji });
+            }, 'save your reaction');
+            if (ok && tell) rxNotified.add(fid + '|' + emoji);
+            if (!ok) apply(before);
+        }
         // One level of threads: replies (any depth) sit under their top comment, oldest first; > 3 fold
         function cmThreadHtml(ctx, list) {
             const st = cmState[ctx];
@@ -5117,7 +5258,7 @@
                 : st.allOpen && roots.length > 3 ? `<button type="button" class="fold-bar cm-fold" aria-expanded="true" onclick="cmShowEarlier('${ctx}', false)"><i class="ph-bold ph-caret-down" aria-hidden="true"></i>Show only the latest</button>` : '';
             return bar + roots.filter(r => keep.has(r)).map(r => {
                 const replies = list.filter(c => c !== r && rootOf(c) === r && live(c));
-                const open = st.open.has(r.id) || replies.length <= 3;
+                const open = st.open.has(r.id) || replies.length <= 3 || replies.some(c => c.id === cmFocusId);
                 const shown = open ? replies : replies.slice(0, 3);
                 return `<div class="cm-thread space-y-2" data-thread="${escapeHtml(r.id)}">${cmCommentHtml(ctx, r, false, st.seenAt)}${replies.length ? `<div class="cm-replies ml-8 pl-3 border-l border-slate-200 space-y-2">${shown.map(c => cmCommentHtml(ctx, c, true, st.seenAt)).join('')}${open ? '' : `<button type="button" class="cm-more text-[11px] font-semibold text-brand-700 hover:underline" onclick="cmShowMore('${ctx}', '${escapeHtml(r.id)}')">Show ${pluralize(replies.length - 3, 'more reply', 'more replies')}</button>`}</div>` : ''}</div>`;
             }).join('<div class="h-px bg-slate-100"></div>');
@@ -5135,6 +5276,23 @@
                 <div class="flex items-center"><span class="text-[10px] text-slate-400">Ctrl+Enter to post</span><button type="button" id="${ctx}-comment-post" onclick="cmPost('${ctx}')" class="ml-auto h-8 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">${parent ? 'Reply' : 'Comment'}</button></div></div>`;
         }
         let cmFocusId = null;   // 2.25.1: a comment opened from the bell stays visible even in an older thread
+        // 2.26.1: once its list shows, the comment opened from the bell scrolls into view and flashes briefly (like highlightTask)
+        let cmFlash = { id: null, until: 0 };
+        async function flashComment(id) {
+            const el = () => [...document.querySelectorAll(`.cm-comment[data-comment-id="${CSS.escape(id)}"]`)].find(e => e.offsetParent);
+            await new Promise(r => setTimeout(r, 150));   // after the window's own scroll / focus
+            for (let i = 0; i < 40; i++) {
+                const c = el();
+                if (c) {
+                    cmFlash = { id, until: Date.now() + 2200 };
+                    c.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                    c.classList.remove('cm-flash'); void c.offsetWidth; c.classList.add('cm-flash');
+                    setTimeout(() => { if (cmFlash.id === id) cmFlash = { id: null, until: 0 }; el()?.classList.remove('cm-flash'); }, 2200);
+                    return;
+                }
+                await new Promise(r => setTimeout(r, 100));
+            }
+        }
         window.cmShowEarlier = function(ctx, open) {
             cmState[ctx].allOpen = open;
             cmRender(ctx);
@@ -5161,7 +5319,7 @@
             btn.textContent = open ? 'See less' : 'See more';
             btn.setAttribute('aria-expanded', String(open));
         };
-        const CM_IDS = { edit: ['milestone-comments-list', 'edit-comment-box', 'milestone-comments-count', 'milestone-comments-panel'], detail: ['detail-comments-list', 'detail-comment-box', 'detail-comments-count', 'detail-comments-list'], fb: ['fb-comments-list', 'fb-comment-box', 'fb-comments-count', null] };
+        const CM_IDS = { edit: ['milestone-comments-list', 'edit-comment-box', 'milestone-comments-count', 'milestone-comments-panel'], detail: ['detail-comments-list', 'detail-comment-box', 'detail-comments-count', 'detail-comments-list'], fb: ['fb-comments-list', 'fb-comment-box', 'fb-comments-count', 'fbw-comments-scroll'] };
         // Draw a context's thread (and its box when asked); a new comment scrolls into view; unread is cleared while it's on screen
         function cmRender(ctx, withBox = false) {
             const [listId, boxId, countId, scrollId] = CM_IDS[ctx];
@@ -5384,7 +5542,11 @@
             if (rid && getActiveRoadmap()?.id !== rid) selectRoadmap(rid);
             if (currentView !== 'feedback') switchView('feedback');
             openFeedbackPanel(id, { focus: false });
-            setTimeout(() => { document.getElementById('fb-comments-list')?.scrollIntoView({ block: 'start' }); document.getElementById('fb-comment-input')?.focus(); }, 50);
+            setTimeout(() => {
+                if (window.innerWidth >= 1024) { const cs = document.getElementById('fbw-comments-scroll'); if (cs) cs.scrollTop = cs.scrollHeight; }
+                else document.getElementById('fbw-comments-scroll')?.scrollIntoView({ block: 'start' });
+                document.getElementById('fb-comment-input')?.focus({ preventScroll: true });
+            }, 50);
         };
         // 💬 chip (FR-3): count, blue with a dot when others commented since I last looked
         function commentChipHtml(kind, item, rid, inButton = false) {
@@ -5485,7 +5647,7 @@
                     : n.kind === 'assigned' ? `assigned you a task on ${label}`   // 2.15.0 (E-5)
                     : n.kind === 'added' ? `added you to ${label} ${t.role === 'owner' ? 'as Owner' : 'as a team member'}`   // 2.15.0 (E-6)
                     : n.kind === 'update' ? `<span aria-hidden="true">📣</span> published an update to ${label}`   // 2.21.0
-                    : n.kind === 'reaction' ? `reacted ${escapeHtml(n.detail || '')} to your comment on ${where}${label}`   // 2.24.0
+                    : n.kind === 'reaction' ? (n.commentId ? `reacted ${escapeHtml(n.detail || '')} to your comment on ${where}${label}` : `reacted ${escapeHtml(n.detail || '')} to your feedback ${label}`)   // 2.24.0; 2.27.0 posts
 
                     : `commented on your ${t.type === 'feedback' ? 'feedback' : 'deliverable'} ${label}`;
                 const quote = n.kind === 'added' || n.kind === 'update' ? escapeHtml(n.text || '') : `"${escapeHtml(n.text || '')}"`;
@@ -5512,10 +5674,12 @@
             cmFocusId = n.commentId || null;   // 2.25.1: keep its thread visible when the comments fold
             if (!roadmaps.some(r => r.id === t.roadmapId && !r.deletedAt)) { showSaveStatus('info', 'That roadmap is no longer available.'); return; }
             if (n.kind === 'update') { if (getActiveRoadmap()?.id !== t.roadmapId) selectRoadmap(t.roadmapId); switchView('dashboard'); return; }   // 2.21.0
-            if (t.type === 'feedback') openFeedbackComments(t.id, t.roadmapId);
+            if (t.type === 'feedback' && n.kind === 'reaction' && !n.commentId) { if (getActiveRoadmap()?.id !== t.roadmapId) selectRoadmap(t.roadmapId); if (currentView !== 'feedback') switchView('feedback'); openFeedbackPanel(t.id); }   // 2.27.0
+            else if (t.type === 'feedback') openFeedbackComments(t.id, t.roadmapId);
             else if (n.kind === 'assigned') openItemOn(t.roadmapId, t.id, 'tasks', t.taskId);
             else if (n.kind === 'added') openItemOn(t.roadmapId, t.id, 'details');
             else openItemComments(t.id, t.roadmapId);
+            if (n.commentId) flashComment(n.commentId);   // 2.26.1
         };
         // 2.15.0: open a deliverable on a tab (bell lines, email links). Tasks and details work for Viewers too.
         function openItemOn(rid, id, tab, taskId = null) {
@@ -8285,7 +8449,7 @@
         // 2.24.2 Backend versions: the release that last changed firebase/firestore.rules / firebase/email-relay.gs.
         // Bump RULES_VERSION together with the rules' probe (match /rulesVersion/{v}), RELAY_VERSION with RELAY_VERSION in the relay;
         // tests/automated/backend-version.test.js fails when they disagree.
-        const RULES_VERSION = '2.26.0';
+        const RULES_VERSION = '2.27.0';
         const RELAY_VERSION = '2.24.2';
         let batchMail = null;   // entries written by the batch being built
         function notify(batch, to, kind, target, text, extra = {}) {
@@ -11357,7 +11521,7 @@
             const t = n.target || {}, label = `"${t.label || ''}"`, where = t.type === 'feedback' ? 'feedback ' : '';
             const what = n.kind === 'reply' ? `replied to you on ${where}${label}` : n.kind === 'mention' ? `mentioned you on ${where}${label}`
                 : n.kind === 'assigned' ? `assigned you a task on ${label}` : n.kind === 'added' ? `added you to ${label}`
-                : n.kind === 'update' ? `published an update to ${label}` : n.kind === 'reaction' ? `reacted ${n.detail || ''} to your comment on ${where}${label}`
+                : n.kind === 'update' ? `published an update to ${label}` : n.kind === 'reaction' ? (n.commentId ? `reacted ${n.detail || ''} to your comment on ${where}${label}` : `reacted ${n.detail || ''} to your feedback ${label}`)
                 : `commented on your ${t.type === 'feedback' ? 'feedback' : 'deliverable'} ${label}`;
             return `${liveName(n.by) || 'Someone'} ${what}`;
         }
