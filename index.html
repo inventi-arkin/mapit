@@ -543,12 +543,12 @@
                             <p id="account-notify-note" class="px-4 pb-3 text-[10px] text-slate-400">Sound and pop-ups are saved on this device.</p>
                         </div>
                     </div>
-                    <!-- A-6: Sign out (rose on hover / press) and the version, always visible -->
-                    <div class="shrink-0 mt-1 border-t border-slate-100 flex items-center justify-between gap-2 px-2 pt-1 pb-1.5 acct-foot">
-                        <button type="button" role="menuitem" id="account-signout" onclick="closeAccountMenu(); handleSignOut()" class="flex items-center gap-2 px-2 h-9 rounded-lg font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 focus:bg-rose-50 focus:text-rose-700 active:bg-rose-100 outline-none">
+                    <!-- A-6 (2.27.0, owner option C): Sign out as a full-width rose row at the bottom, the version under it; always visible -->
+                    <div class="shrink-0 mt-1 border-t border-slate-100 px-2 pt-2 pb-1.5 acct-foot">
+                        <button type="button" role="menuitem" id="account-signout" onclick="closeAccountMenu(); handleSignOut()" class="w-full h-11 flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-[13px] font-bold hover:bg-rose-100 hover:border-rose-300 focus:bg-rose-100 focus:border-rose-300 active:bg-rose-200 outline-none focus-visible:ring-2 focus-visible:ring-rose-300">
                             <i class="ph-bold ph-sign-out text-base" aria-hidden="true"></i> Sign out
                         </button>
-                        <p class="pr-2 text-[10px] text-slate-400 truncate">MapIt <span data-app-version></span><span id="backend-status"></span></p>
+                        <p class="mt-1.5 text-center text-[10px] text-slate-400 truncate">MapIt <span data-app-version></span><span id="backend-status"></span></p>
                     </div>
                 </div>
             </div>
