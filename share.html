@@ -45,6 +45,128 @@ const day = (v, year = true) => { const d = new Date(v); return isNaN(d) ? '' : 
 const BUCKET = { done: ['Done', 'bg-emerald-500'], prog: ['In progress', 'bg-brand-500'], risk: ['At risk', 'bg-rose-500'], plan: ['Planned', 'bg-amber-500'] };
 const ICON = { done: ['✓', 'text-emerald-600', 'Completed'], add: ['＋', 'text-slate-500', 'Added'], gone: ['−', 'text-slate-500', 'Removed'], slip: ['⚠', 'text-amber-600', 'Later'], pull: ['↶', 'text-emerald-600', 'Earlier'], risk: ['🚩', '', 'At risk'], ok: ['✔', 'text-emerald-600', 'Back on track'] };
 let token = '';
+// ---- 2.28.0 Trend charts (specs/dashboard-trends.md FR-3), shared by the Dashboard and share.html ----
+// pts: [{ t, done, prog, risk, plan, total, added, removed, addedNames, removedNames, upd: { note } | null }], oldest first
+var TR_COL = { done: '#10b981', prog: '#0c8ee9', risk: '#f43f5e', plan: '#f59e0b' };   // the Dashboard bucket colours (validated for CVD separation)
+var TR_LAB = { done: 'Done', prog: 'In progress', risk: 'At risk', plan: 'Planned' };
+var TR_ORDER = ['done', 'prog', 'risk', 'plan'];   // stacked bottom → top
+var trPts = window.trPts = {};   // also read by the tests
+function trEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function trFmt(t) { return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' }); }
+function trNice(r) { return r <= 6 ? 1 : r <= 12 ? 2 : r <= 30 ? 5 : r <= 60 ? 10 : r <= 150 ? 25 : 50; }
+function trScales(pts, w, h, yMax, yMin, inset) {
+    yMin = yMin || 0; inset = inset || 0;
+    var x0 = 34, x1 = w - 12, xi0 = x0 + inset, xi1 = x1 - inset, y0 = h - 26, y1 = 14, tmin = pts[0].t, tmax = pts[pts.length - 1].t;
+    return { w: w, h: h, x0: x0, x1: x1, y0: y0, y1: y1, inset: inset,
+        x: function (t) { return tmax === tmin ? (x0 + x1) / 2 : xi0 + (t - tmin) / (tmax - tmin) * (xi1 - xi0); },
+        y: function (v) { return y0 - (v - yMin) / ((yMax - yMin) || 1) * (y0 - y1); } };
+}
+function trAxes(s, pts, yMax, yMin, step) {
+    yMin = yMin || 0; step = step || trNice(yMax - yMin);
+    var g = '', v, k, ticks = s.w < 420 ? 3 : 5;
+    for (v = Math.ceil(yMin / step) * step; v <= yMax; v += step) g += '<line x1="' + s.x0 + '" x2="' + s.x1 + '" y1="' + s.y(v) + '" y2="' + s.y(v) + '" stroke="' + (v === 0 ? '#cbd5e1' : '#f1f5f9') + '"/><text x="' + (s.x0 - 6) + '" y="' + (s.y(v) + 3) + '" text-anchor="end" font-size="10" fill="#64748b">' + v + '</text>';
+    ticks = Math.min(ticks, pts.length);
+    for (k = 0; k < ticks; k++) { var p = pts[Math.round(k * (pts.length - 1) / Math.max(1, ticks - 1))]; g += '<text x="' + s.x(p.t) + '" y="' + (s.h - 8) + '" text-anchor="' + (ticks === 1 ? 'middle' : k === 0 ? 'start' : k === ticks - 1 ? 'end' : 'middle') + '" font-size="10" fill="#64748b">' + trFmt(p.t) + '</text>'; }
+    pts.forEach(function (p) { if (p.upd) g += '<line x1="' + s.x(p.t) + '" x2="' + s.x(p.t) + '" y1="' + s.y1 + '" y2="' + s.y0 + '" stroke="#94a3b8" stroke-dasharray="2 3"/><text x="' + s.x(p.t) + '" y="' + (s.y1 - 2) + '" text-anchor="middle" font-size="10">📣</text>'; });
+    return g;
+}
+function trLeg(c, l, line) { return '<span class="inline-flex items-center gap-1">' + (line ? '<span style="display:inline-block;width:14px;height:2px;background:' + c + ';border-radius:2px"></span>' : '<span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + c + '"></span>') + trEsc(l) + '</span>'; }
+function trBox(id, title, take, svg, legend) {
+    return '<section class="tr-box rounded-xl border border-slate-200 bg-white p-3 min-w-0" data-tr="' + id + '"><h3 class="text-[13px] font-black text-slate-900">' + title + '</h3><p class="tr-take text-xs text-slate-600 mt-0.5">' + take + '</p>'
+        + '<div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600">' + legend + '</div>'
+        + '<div class="relative mt-1" onmousemove="trHover(event, \'' + id + '\')" onmouseleave="trLeave(\'' + id + '\')" ontouchstart="trHover(event.touches[0], \'' + id + '\')">' + svg + '<div class="tr-tip hidden absolute z-10 pointer-events-none rounded-lg bg-slate-900 text-white text-[11px] leading-snug px-2 py-1.5 shadow-lg whitespace-nowrap"></div></div></section>';
+}
+function trSvg(id, s, body, label) { return '<svg data-inset="' + (s.inset || 0) + '" viewBox="0 0 ' + s.w + ' ' + s.h + '" class="w-full h-auto block" role="img" aria-label="' + trEsc(label) + '">' + body + '<line class="tr-x" x1="0" x2="0" y1="' + s.y1 + '" y2="' + s.y0 + '" stroke="#0f172a" stroke-opacity=".35" visibility="hidden"/></svg>'; }
+function trMix(pts, w, id) {
+    var yMax = Math.max.apply(null, pts.map(function (p) { return p.total; }).concat([1])) + 1, h = Math.round(w * 0.36) + 20, s = trScales(pts, w, h, yMax);
+    if (pts.length <= 12) s = trScales(pts, w, h, yMax, 0, Math.max(8, Math.min(28, (s.x1 - s.x0) / pts.length - 6)) / 2 + 6);   // bars stay inside the axes
+    var g = trAxes(s, pts, yMax);
+    var cum = pts.map(function (p) { var a = 0; return TR_ORDER.map(function (k) { return (a += p[k]); }); });
+    if (pts.length <= 12) {
+        var bw = Math.max(8, Math.min(28, (s.x1 - s.x0) / pts.length - 6));
+        pts.forEach(function (p, i) { var base = 0; TR_ORDER.forEach(function (k, j) { var top = cum[i][j]; if (p[k]) g += '<rect x="' + (s.x(p.t) - bw / 2) + '" y="' + (s.y(top) + 1) + '" width="' + bw + '" height="' + Math.max(0, s.y(base) - s.y(top) - 2) + '" rx="' + (top === p.total ? 3 : 0) + '" fill="' + TR_COL[k] + '"/>'; base = top; }); });
+    } else {
+        TR_ORDER.forEach(function (k, j) {
+            var top = pts.map(function (p, i) { return s.x(p.t) + ',' + s.y(cum[i][j]); }), bot = pts.map(function (p, i) { return s.x(p.t) + ',' + s.y(j ? cum[i][j - 1] : 0); }).reverse();
+            g += '<polygon points="' + top.concat(bot).join(' ') + '" fill="' + TR_COL[k] + '" fill-opacity=".9" stroke="#fff" stroke-width="1"/>';
+        });
+        var li = pts.length - 1;
+        if (w >= 420) TR_ORDER.forEach(function (k, j) { var mid = (cum[li][j] + (j ? cum[li][j - 1] : 0)) / 2; if (pts[li][k] >= 2 && s.y(j ? cum[li][j - 1] : 0) - s.y(cum[li][j]) >= 12) g += '<text x="' + (s.x1 - 4) + '" y="' + (s.y(mid) + 3) + '" text-anchor="end" font-size="10" font-weight="700" fill="#fff">' + pts[li][k] + '</text>'; });
+    }
+    var a = pts[0], b = pts[pts.length - 1];
+    var take = 'At risk ' + (b.risk > a.risk ? 'rose' : b.risk < a.risk ? 'fell' : 'held') + ' from ' + a.risk + ' to ' + b.risk + '; Done went from ' + a.done + ' to ' + b.done + '.';
+    return trBox(id, 'Status mix over time', take, trSvg(id, s, g, 'Stacked chart of Done, In progress, At risk and Planned over time'), TR_ORDER.slice().reverse().map(function (k) { return trLeg(TR_COL[k], TR_LAB[k]); }).join(''));
+}
+function trBurn(pts, w, id, withPace) {
+    var yMax = Math.max.apply(null, pts.map(function (p) { return p.total; }).concat([1])) + 2, s = trScales(pts, w, Math.round(w * 0.36) + 20, yMax), g = trAxes(s, pts, yMax);
+    var line = function (key, c, sw) { return '<polyline points="' + pts.map(function (p) { return s.x(p.t) + ',' + s.y(p[key]); }).join(' ') + '" fill="none" stroke="' + c + '" stroke-width="' + sw + '" stroke-linejoin="round" stroke-linecap="round"/>'; };
+    g += '<polygon points="' + pts.map(function (p) { return s.x(p.t) + ',' + s.y(p.total); }).concat(pts.slice().reverse().map(function (p) { return s.x(p.t) + ',' + s.y(p.done); })).join(' ') + '" fill="#f1f5f9"/>';
+    g += line('total', '#64748b', 2) + line('done', '#10b981', 2.5);
+    var a = pts[0], b = pts[pts.length - 1];
+    [['total', '#64748b'], ['done', '#10b981']].forEach(function (x) { g += '<circle cx="' + s.x(b.t) + '" cy="' + s.y(b[x[0]]) + '" r="4" fill="' + x[1] + '" stroke="#fff" stroke-width="2"/>'; });
+    var pace = '', DAY = 864e5, recent = pts.filter(function (p) { return p.t >= b.t - 30 * DAY; });
+    if (withPace && (b.t - a.t) >= 14 * DAY && recent.length > 1 && b.total > b.done) {
+        var r = (b.done - recent[0].done) / ((b.t - recent[0].t) / DAY);
+        if (r > 0) pace = ' At this pace, the rest is done around <b>' + new Date(b.t + (b.total - b.done) / r * DAY).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) + '</b>.';
+    }
+    var d = b.total - a.total;
+    var take = 'Done ' + a.done + ' → ' + b.done + ' (+' + (b.done - a.done) + '); scope ' + a.total + ' → ' + b.total + ' (' + (d >= 0 ? '+' : '') + d + '). ' + (b.total - b.done) + ' left.' + pace;
+    return trBox(id, 'Burn-up', take, trSvg(id, s, g, 'Burn-up: total scope and done over time'), trLeg('#64748b', 'Total scope', true) + trLeg('#10b981', 'Done', true));
+}
+function trWeekly(pts) {
+    var wk = [], cur = null, DAY = 864e5;
+    pts.forEach(function (p) {
+        if (!cur || p.t - cur.start >= 7 * DAY) { cur = { start: p.t, t: p.t, added: 0, removed: 0, addedNames: [], removedNames: [], upd: null }; wk.push(cur); }
+        cur.t = p.t; cur.added += p.added; cur.removed += p.removed; cur.addedNames = cur.addedNames.concat(p.addedNames || []); cur.removedNames = cur.removedNames.concat(p.removedNames || []); if (p.upd) cur.upd = p.upd;
+    });
+    return wk;
+}
+function trScope(pts0, w, id, weekly) {
+    var pts = weekly ? trWeekly(pts0) : pts0;
+    var m = Math.max.apply(null, pts.map(function (p) { return Math.max(p.added, p.removed); }).concat([2])), s = trScales(pts, w, Math.round(w * 0.3) + 20, m, -m, 10), g = trAxes(s, pts, m, -m, m <= 4 ? 1 : trNice(2 * m));
+    var bw = Math.max(3, Math.min(14, (s.x1 - s.x0) / pts.length - 2));
+    pts.forEach(function (p) {
+        if (p.added) g += '<rect x="' + (s.x(p.t) - bw / 2) + '" y="' + s.y(p.added) + '" width="' + bw + '" height="' + Math.max(1, s.y(0) - s.y(p.added) - 1) + '" rx="2" fill="#0270c7"/>';
+        if (p.removed) g += '<rect x="' + (s.x(p.t) - bw / 2) + '" y="' + (s.y(0) + 1) + '" width="' + bw + '" height="' + Math.max(1, s.y(-p.removed) - s.y(0) - 1) + '" rx="2" fill="#e11d48"/>';
+    });
+    var A = pts.reduce(function (n, p) { return n + p.added; }, 0), R = pts.reduce(function (n, p) { return n + p.removed; }, 0);
+    trPts[id] = pts;
+    return trBox(id, 'Scope changes', '<b>+' + A + '</b> added, <b>−' + R + '</b> removed (net ' + (A - R >= 0 ? '+' : '') + (A - R) + ')' + (weekly ? ', per week' : '') + '. Includes moves into or out of this period.', trSvg(id, s, g, 'Deliverables added and removed over time'), trLeg('#0270c7', 'Added') + trLeg('#e11d48', 'Removed'));
+}
+function trendsChartsHtml(pts, o) {
+    o = o || {};
+    var w = o.w || 560, pre = o.prefix || 'tr';
+    trPts[pre + '-mix'] = pts; trPts[pre + '-burn'] = pts;
+    return '<div class="grid gap-3 ' + (o.twoCol ? 'lg:grid-cols-2' : '') + '">' + trMix(pts, w, pre + '-mix') + trBurn(pts, w, pre + '-burn', !!o.pace) + trScope(pts, w, pre + '-scope', !!o.weekly) + '</div>';
+}
+function trendsTableHtml(pts) {
+    return '<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table class="w-full text-xs"><thead class="text-[10px] uppercase tracking-wider text-slate-500 bg-slate-50"><tr><th class="text-left px-3 py-2">Date</th>' + TR_ORDER.map(function (k) { return '<th class="text-right px-2">' + TR_LAB[k] + '</th>'; }).join('') + '<th class="text-right px-2">Total</th><th class="text-right px-2">Added</th><th class="text-right px-3">Removed</th></tr></thead><tbody>'
+        + pts.slice().reverse().map(function (p) { return '<tr class="border-t border-slate-100"><td class="px-3 py-1.5 whitespace-nowrap">' + trFmt(p.t) + (p.upd ? ' 📣' : '') + '</td>' + TR_ORDER.map(function (k) { return '<td class="text-right px-2 tabular-nums">' + p[k] + '</td>'; }).join('') + '<td class="text-right px-2 font-bold tabular-nums">' + p.total + '</td><td class="text-right px-2 tabular-nums text-brand-700">' + (p.added || '') + '</td><td class="text-right px-3 tabular-nums text-rose-600">' + (p.removed || '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+}
+function trTipHtml(id, p) {
+    var head = '<b>' + trFmt(p.t) + '</b>' + (p.upd ? ' · 📣 ' + trEsc(String(p.upd.note || 'Published update').slice(0, 60)) : '');
+    var sw = function (c) { return '<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:' + c + ';margin-right:4px"></span>'; };
+    if (/-mix$/.test(id)) return head + '<br>' + TR_ORDER.slice().reverse().map(function (k) { return sw(TR_COL[k]) + TR_LAB[k] + ' <b>' + p[k] + '</b>'; }).join('<br>') + '<br><span style="opacity:.7">Total ' + p.total + '</span>';
+    if (/-burn$/.test(id)) return head + '<br>' + sw('#64748b') + 'Total scope <b>' + p.total + '</b><br>' + sw('#10b981') + 'Done <b>' + p.done + '</b><br><span style="opacity:.7">' + (p.total - p.done) + ' left</span>';
+    var names = function (a) { return a && a.length ? ' · ' + trEsc(a.slice(0, 5).join(', ')) + (a.length > 5 ? '…' : '') : ''; };
+    return head + '<br>' + sw('#0270c7') + 'Added <b>' + p.added + '</b>' + names(p.addedNames) + '<br>' + sw('#e11d48') + 'Removed <b>' + p.removed + '</b>' + names(p.removedNames);
+}
+window.trHover = function (e, id) {
+    var box = document.querySelector('[data-tr="' + id + '"]'), pts = trPts[id];
+    if (!box || !pts || !pts.length || !e) return;
+    var holder = box.querySelector('.relative'), svg = holder.querySelector('svg'), r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+    var ins = Number(svg.getAttribute('data-inset')) || 0, px = (e.clientX - r.left) * (vb.width / r.width), x0 = 34 + ins, x1 = vb.width - 12 - ins, tmin = pts[0].t, tmax = pts[pts.length - 1].t;
+    var xOf = function (t) { return tmax === tmin ? (x0 + x1) / 2 : x0 + (t - tmin) / (tmax - tmin) * (x1 - x0); };
+    var best = 0; pts.forEach(function (p, i) { if (Math.abs(xOf(p.t) - px) < Math.abs(xOf(pts[best].t) - px)) best = i; });
+    var line = svg.querySelector('.tr-x'); line.setAttribute('x1', xOf(pts[best].t)); line.setAttribute('x2', xOf(pts[best].t)); line.setAttribute('visibility', 'visible');
+    var tip = holder.querySelector('.tr-tip'); tip.innerHTML = trTipHtml(id, pts[best]); tip.classList.remove('hidden');
+    var hx = e.clientX - holder.getBoundingClientRect().left, hy = e.clientY - holder.getBoundingClientRect().top;
+    tip.style.left = Math.max(0, Math.min(hx + 12, holder.clientWidth - tip.offsetWidth)) + 'px'; tip.style.top = Math.max(0, hy - tip.offsetHeight - 8) + 'px';
+};
+window.trLeave = function (id) {
+    var box = document.querySelector('[data-tr="' + id + '"]'); if (!box) return;
+    box.querySelector('.tr-tip').classList.add('hidden'); box.querySelector('.tr-x').setAttribute('visibility', 'hidden');
+};
 
 function readToken() { const m = location.hash.match(/(?:^#|&)t=([A-Za-z0-9]{32})(?:&|$)/); return m ? m[1] : ''; }
 async function ask(passcode) {
@@ -89,6 +211,14 @@ async function load(passcode = '') {
     if (passcode) { try { sessionStorage.setItem('mapit-share-' + token, passcode); } catch (e) { /* ignore */ } }
     render(r);
 }
+// 2.28.0 (specs/dashboard-trends.md FR-4): the trend charts from published updates only (one point per update)
+function trendsShareHtml(trend) {
+    if (!Array.isArray(trend) || trend.length < 2) return '';
+    const pts = trend.map(p => ({ t: new Date(p.at).getTime(), done: p.done, prog: p.prog, risk: p.risk, plan: p.plan, total: p.done + p.prog + p.risk + p.plan, added: p.added, removed: p.removed, addedNames: [], removedNames: [], upd: { note: p.note } })).filter(p => !isNaN(p.t));
+    if (pts.length < 2) return '';
+    const w = Math.max(300, Math.min(560, (app.clientWidth || 900) >= 768 ? (app.clientWidth / 2 - 30) : app.clientWidth - 30));
+    return '<section class="share-trends" aria-labelledby="h-trends"><h2 id="h-trends" class="text-sm font-black text-slate-900 mb-2">Trends <span class="text-[11px] font-semibold text-slate-500">· one point per published update</span></h2>' + trendsChartsHtml(pts, { w, twoCol: true, prefix: 'share-tr' }) + '</section>';
+}
 function render(r) {
     document.title = `${r.title} · MapIt update`;
     if (r.none) { card('📣', `No update has been published for ${r.title} yet.`, 'Check back later.'); return; }
@@ -113,6 +243,7 @@ function render(r) {
             <section class="card" aria-labelledby="h-up"><h2 id="h-up">Coming up</h2>${coming || '<p class="text-xs text-slate-500">Nothing due in the next 3 months.</p>'}</section>
             <section class="card" aria-labelledby="h-ch"><h2 id="h-ch">What changed since the previous update${r.previousAt ? ` (${esc(day(r.previousAt, false))})` : ''}</h2>${changes || `<p class="text-xs text-slate-500">${r.previousAt ? 'No changes since the previous update.' : 'This is the first update.'}</p>`}</section>
         </div>
+        ${trendsShareHtml(r.trend)}
         <p class="share-foot text-center text-[11px] text-slate-400 pt-1">Shared from MapIt · Link expires ${esc(day(r.expiresAt))} · Read-only</p></div>`;
 }
 window.addEventListener('hashchange', () => load());
