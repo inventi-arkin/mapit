@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.29.0" data-released="2026-12-17">
+    <meta name="mapit-version" content="2.30.0" data-released="2026-12-17">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -117,6 +117,20 @@
         .fold-bar { width: 100%; display: flex; align-items: center; justify-content: center; gap: .375rem; padding: .45rem .75rem; border: 1px dashed #cbd5e1; border-radius: .6rem; background: #f8fafc; font-size: 11px; font-weight: 600; color: #475569; outline: none; }
         .fold-bar:hover, .fold-bar:focus-visible { background: #f0f7ff; border-color: #7cc8fb; color: #0359a1; }
         /* 2.27.0 Feedback feed + window */
+        /* 2.30.0 Social feed (specs/feedback-social-feed.md) */
+        .fb-pill { height: 2.1rem; padding: 0 .9rem; border-radius: 999px; font-size: 13px; font-weight: 700; border: 1px solid #e2e8f0; background: #fff; color: #334155; display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; flex-shrink: 0; }
+        .fb-pill:hover { border-color: #bae0fd; }
+        .fb-pill[aria-pressed="true"] { background: #0270c7; border-color: #0270c7; color: #fff; }
+        .fb-act { height: 2.3rem; padding: 0 .85rem; border-radius: 999px; font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: .4rem; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; user-select: none; -webkit-touch-callout: none; }
+        .fb-act:hover { border-color: #cbd5e1; }
+        .fb-act.liked { background: #fff1f2; border-color: #fecdd3; color: #be123c; }
+        .fb-ico { width: 2.25rem; height: 2.25rem; border-radius: .75rem; display: inline-flex; align-items: center; justify-content: center; color: #64748b; }
+        .fb-ico:hover, .fb-ico:focus-visible { background: #f1f5f9; color: #0359a1; outline: none; }
+        .fb-badge { display: inline-flex; align-items: center; gap: .3rem; height: 1.6rem; padding: 0 .6rem; border-radius: 999px; border: 1px solid; font-size: 11px; font-weight: 800; letter-spacing: .03em; white-space: nowrap; }
+        .fb-clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+        .fb-pills { scrollbar-width: none; } .fb-pills::-webkit-scrollbar { display: none; }
+        body.fb-feed-mode #feedback-sort-desk-wrap, body.fb-feed-mode #feedback-sort-label, body.fb-feed-mode #feedback-toolbar .feedback-add-only { display: none !important; }
+        body.fb-composer-visible #feedback-fab { display: none !important; }
         .fb-mode { color: #475569; }
         .fb-mode[aria-pressed="true"] { background: #fff; color: #0359a1; box-shadow: 0 1px 2px rgba(15,23,42,.08); }
         .fb-card { transition: border-color .15s, box-shadow .15s; }
@@ -764,7 +778,7 @@
                         </div>
                     </div>
                 </div>
-                <label class="hidden sm:block shrink-0"><span class="sr-only">Sort</span><select id="feedback-sort-desk" aria-label="Sort" onchange="setFeedbackSortFromSelect(this.value)" class="sm:max-w-[10rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"></select></label>
+                <label id="feedback-sort-desk-wrap" class="hidden sm:block shrink-0"><span class="sr-only">Sort</span><select id="feedback-sort-desk" aria-label="Sort" onchange="setFeedbackSortFromSelect(this.value)" class="sm:max-w-[10rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"></select></label>
                 <span class="hidden sm:flex ml-auto items-center gap-1.5">
                     <!-- 2.27.0 (specs/feedback-feed.md FR-2): Feed | Table, remembered on this device -->
                     <span id="feedback-view-switch" role="group" aria-label="Feedback layout" class="inline-flex p-0.5 rounded-xl bg-slate-100 shrink-0">
@@ -3921,6 +3935,8 @@
             document.getElementById('feedback-feed')?.classList.toggle('hidden', !feed);
             document.getElementById('feedback-card')?.classList.toggle('hidden', feed);
             document.querySelectorAll('[data-fb-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fbMode === feedbackViewMode)));   // 2.29.0: row + phone sheet
+            document.body.classList.toggle('fb-feed-mode', feed && currentView === 'feedback');   // 2.30.0: pills replace Sort, the composer replaces + Add
+            if (!feed) document.body.classList.remove('fb-composer-visible');
         }
         window.setFeedbackViewMode = function(mode) {
             feedbackViewMode = mode === 'table' ? 'table' : 'feed';
@@ -3935,50 +3951,229 @@
             else { switchView('roadmap'); openItemDetails(id); }
         };
         function fbUnread(item) { return !!item.lastCommentAt && item.lastCommentBy !== myEmail() && toMillis(item.lastCommentAt) > (seenMap.get(cmKeyOf('feedback', item.id)) || 0); }
+        // ---- 2.30.0 Social feed (specs/feedback-social-feed.md): pills, Trending, ❤️, save, share, endless scroll, new posts ----
+        let feedPill = (() => { try { const p = localStorage.getItem('mapit.feedbackPill'); return ['trending', 'newest', 'top', 'shipped', 'saved'].includes(p) ? p : 'trending'; } catch (e) { return 'trending'; } })();
+        let feedTrendDays = (() => { try { const d = Number(localStorage.getItem('mapit.feedbackTrendDays')); return [7, 30, 90].includes(d) ? d : 30; } catch (e) { return 30; } })();
+        let fbBookmarks = [], fbBookUnsub = null, fbAct = { key: '', entries: [], unsub: null };
+        let fbFeedStart = 0, fbFeedRid = '';
+        const fbNewAck = new Set();
+        let fbIO = null, fbSentinelIO = null;
+        function stopFeedSocial() {
+            fbBookUnsub?.(); fbBookUnsub = null; fbBookmarks = [];
+            fbAct.unsub?.(); fbAct = { key: '', entries: [], unsub: null };
+            fbIO?.disconnect(); fbSentinelIO?.disconnect();
+        }
+        window.setFeedPill = function(p) {
+            feedPill = ['trending', 'newest', 'top', 'shipped', 'saved'].includes(p) ? p : 'trending';
+            feedLimit = 20;
+            try { localStorage.setItem('mapit.feedbackPill', feedPill); } catch (e) { /* private mode */ }
+            renderFeedbackTable();
+            document.getElementById('feedback-feed')?.scrollTo(0, 0);
+        };
+        window.setFeedTrendDays = function(d) {
+            feedTrendDays = [7, 30, 90].includes(Number(d)) ? Number(d) : 30;
+            try { localStorage.setItem('mapit.feedbackTrendDays', String(feedTrendDays)); } catch (e) { /* private mode */ }
+            renderFeedbackTable();
+        };
+        window.filterFeedTag = function(cat) {
+            const el = document.getElementById('feedback-category-filter');
+            if (!el) return;
+            if (![...el.options].some(o => o.value === cat)) el.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`);
+            el.value = cat;
+            renderFeedbackTable();
+        };
+        // FR-5: comment times from the History log (one query, the last 90 days; the period is applied in the score)
+        function syncFeedActivity(roadmap) {
+            if (!useCloudPersistence || !roadmap || roadmap.isPreview) return;
+            if (fbAct.key === roadmap.id && fbAct.unsub) return;
+            fbAct.unsub?.();
+            fbAct = { key: roadmap.id, entries: [], unsub: null };
+            fbAct.unsub = onSnapshot(query(wsCollection('auditLog'), where('at', '>', new Date(Date.now() - 90 * 864e5)), orderBy('at', 'desc'), limit(500)), snap => {
+                fbAct.entries = snap.docs.map(d => d.data()).filter(e => e.roadmapId === roadmap.id && e.action === 'comment.added' && e.target?.type === 'feedback').map(e => ({ id: e.target.id, t: toMillis(e.at) }));
+                if (currentView === 'feedback' && feedbackViewMode === 'feed' && feedPill === 'trending') renderFeedbackTable();
+            }, err => console.warn('Feed activity unavailable:', err?.code || err));
+        }
+        // M-2: comments ×3, reactions ×1, a new post ×2 within the period; today counts fully, the period's first day half
+        function trendScore(item, now) {
+            const P = feedTrendDays * 864e5, w = t => (t && now - t <= P && now >= t) ? 1 - 0.5 * ((now - t) / P) : 0;
+            let sc = 2 * w(toMillis(item.createdAt));
+            fbAct.entries.forEach(e => { if (e.id === item.id) sc += 3 * w(e.t); });
+            Object.values(item.rxAt || {}).forEach(t => { sc += w(toMillis(t)); });
+            return sc;
+        }
+        const fbHearts = item => Object.values(item.reactions || {}).filter(v => Array.isArray(v) && v.includes('❤️')).length;
+        const fbRxTotal = item => Object.values(item.reactions || {}).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0);
+        function applyFeedPill(list, all) {
+            const newest = (x, y) => (toMillis(y.createdAt) || 0) - (toMillis(x.createdAt) || 0);
+            if (feedPill === 'shipped') return all.filter(i => i.derivedStatus === 'done').sort((x, y) => String(y.fbStatus?.sortKey || '').localeCompare(String(x.fbStatus?.sortKey || '')) || newest(x, y));
+            if (feedPill === 'saved') { const at = new Map(fbBookmarks.map((id, i) => [id, i])); return all.filter(i => at.has(i.id)).sort((x, y) => at.get(x.id) - at.get(y.id)); }
+            if (feedPill === 'top') return list.slice().sort((x, y) => fbHearts(y) - fbHearts(x) || fbRxTotal(y) - fbRxTotal(x) || newest(x, y));
+            if (feedPill === 'newest') return list.slice().sort(newest);
+            const now = Date.now(), sc = new Map(list.map(i => [i.id, trendScore(i, now)]));
+            return list.slice().sort((x, y) => sc.get(y.id) - sc.get(x.id) || newest(x, y));
+        }
+        // FR-6: your bookmarks (bookmarks/{email}.ids)
+        function syncBookmarks() {
+            if (!useCloudPersistence || !myEmail() || fbBookUnsub) return;
+            fbBookUnsub = onSnapshot(wsRef('bookmarks', myEmail()), d => {
+                fbBookmarks = d.exists() && Array.isArray(d.data().ids) ? d.data().ids : [];
+                if (currentView === 'feedback') renderFeedbackTable();
+            }, err => console.warn('Saved list unavailable:', err?.code || err));
+        }
+        window.toggleFeedSave = async function(id) {
+            const had = fbBookmarks.includes(id), prev = fbBookmarks;
+            fbBookmarks = had ? fbBookmarks.filter(x => x !== id) : [id, ...fbBookmarks].slice(0, 500);
+            renderFeedbackTable();
+            showSaveStatus('info', had ? 'Removed from Saved' : 'Saved · see it under Saved');
+            if (!useCloudPersistence) return;
+            try { const bt = writeBatch(db); bt.set(wsRef('bookmarks', myEmail()), { ids: fbBookmarks }); await bt.commit(); }
+            catch (e) { console.warn('Save failed:', e?.code || e); fbBookmarks = prev; renderFeedbackTable(); showSaveStatus('info', 'Couldn\'t update Saved. Try again.'); }
+        };
+        // FR-7: the phone's share sheet, else copy the link
+        window.shareFeedback = async function(id) {
+            const r = getActiveRoadmap(), item = (r?.feedback || []).find(x => x.id === id);
+            if (!item) return;
+            const link = `${location.origin}${location.pathname}#feedback=${encodeURIComponent(r.id)}/${encodeURIComponent(id)}`;
+            if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+                try { await navigator.share({ title: 'Feedback: ' + item.title, url: link }); return; } catch (e) { if (e?.name === 'AbortError') return; }
+            }
+            try { await navigator.clipboard.writeText(link); showSaveStatus('saved', 'Link copied'); }
+            catch (e) { window.prompt('Copy this link', link); }
+        };
+        // FR-4: ❤️ is one tap; hover (desktop) or long-press (phones) opens the 6 reactions
+        let fbHoldTimer = null, fbHeld = false;
+        window.fbHeart = function(id) { if (fbHeld) { fbHeld = false; return; } cmReact('fbpost', id, '❤️'); };
+        window.fbHoldStart = function(ev, id) {
+            const btn = ev.currentTarget;
+            clearTimeout(fbHoldTimer);
+            fbHoldTimer = setTimeout(() => { fbHeld = ev.type === 'touchstart'; cmRxPicker({ stopPropagation() {}, currentTarget: btn }, 'fbpost', id); }, ev.type === 'touchstart' ? 450 : 600);
+        };
+        window.fbHoldEnd = function() { clearTimeout(fbHoldTimer); };
+        // ⋯ on a card: Edit / Delete (who may), Copy link
+        window.fbCardMenu = function(ev, id) {
+            ev.stopPropagation();
+            const btn = ev.currentTarget, box = document.getElementById('cm-menu'), item = (getActiveRoadmap()?.feedback || []).find(x => x.id === id);
+            if (!box || !item) return;
+            if (cmMenuFor && cmMenuFor.cid === id && cmMenuFor.ctx === 'fbcard') { closeCmMenu(); return; }
+            cmMenuFor = { ctx: 'fbcard', cid: id, btn };
+            const e = escapeHtml(id), it = 'w-full flex items-center gap-2 px-3 py-2 font-semibold hover:bg-slate-50 focus:bg-slate-50 outline-none text-left';
+            box.innerHTML = (canEditFeedback(item) ? `<button type="button" role="menuitem" class="${it} text-slate-700" onclick="closeCmMenu(false); editFeedbackItem('${e}')"><i class="ph-bold ph-pencil-simple" aria-hidden="true"></i>Edit</button><button type="button" role="menuitem" class="${it} text-rose-600 hover:!bg-rose-50" onclick="closeCmMenu(false); deleteFeedbackItem('${e}')"><i class="ph-bold ph-trash" aria-hidden="true"></i>Delete</button>` : '')
+                + `<button type="button" role="menuitem" class="${it} text-slate-700" onclick="closeCmMenu(false); shareFeedback('${e}')"><i class="ph-bold ph-link" aria-hidden="true"></i>Copy link</button>`;
+            box.classList.remove('hidden');
+            const bb = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+            let left = Math.max(8, Math.min(bb.right - w, vw - 8 - w)), top = bb.bottom + 4;
+            if (top + h > vh - 8) top = Math.max(8, bb.top - 4 - h);
+            box.style.left = left + 'px'; box.style.top = top + 'px';
+            box.querySelector('[role="menuitem"]')?.focus();
+        };
+        function fbBadge(d) {
+            const [label, cls, icon] = FB_STATUS[d.status] || FB_STATUS.none;
+            const name = d.status === 'done' ? 'Shipped' : label;
+            return `<span class="fb-badge ${cls}" data-status="${d.status}">${icon ? `<span aria-hidden="true">${icon}</span>` : ''}${escapeHtml(name.toUpperCase())}${d.date ? ` · ${escapeHtml(d.date.replace(/^(due|was due) /, '').toUpperCase())}` : ''}</span>`;
+        }
         function feedCardHtml(item, roadmap) {
-            const s = feedbackSubmitter(item), p = s ? personOf({ email: s.email }) : null, id = escapeHtml(item.id);
-            const av = s ? avatarHtml({ email: s.email, name: s.name }, '', 'md').replace('w-6 h-6 text-[10px]', 'w-9 h-9 text-xs') : '<span class="w-9 h-9 rounded-full bg-slate-200 shrink-0" aria-hidden="true"></span>';
-            const ms = item.linkedMilestones || [];
-            const chips = ms.slice(0, 3).map(m => `<button type="button" onclick="fbOpenDeliverable('${escapeHtml(m.id)}')" class="inline-flex items-center gap-1 max-w-[16rem] px-2 py-0.5 rounded-lg bg-brand-50 border border-brand-100 hover:border-brand-300 text-[11px] font-semibold text-brand-700" title="${escapeHtml(`${m.name} · Target: ${formatMonthYear(m.date)}`)}"><i class="ph-bold ph-flag-pennant shrink-0" aria-hidden="true"></i><span class="truncate">${escapeHtml(m.name)}</span><span class="shrink-0 font-normal text-brand-600/80">· ${escapeHtml(formatMonthYear(m.date))}</span></button>`).join('')
-                + (ms.length > 3 ? `<span class="px-1.5 py-0.5 rounded-lg bg-slate-100 text-[11px] font-semibold text-slate-600" title="${escapeHtml(ms.slice(3).map(m => m.name).join(', '))}">+${ms.length - 3}</span>` : '');
-            const n = item.commentCount || 0, unread = fbUnread(item);
-            const edit = canEditFeedback(item) ? `<button type="button" onclick="editFeedbackItem('${id}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50" title="Edit" aria-label="Edit feedback"><i class="ph ph-pencil-simple" aria-hidden="true"></i></button><button type="button" onclick="deleteFeedbackItem('${id}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Delete" aria-label="Delete feedback"><i class="ph ph-trash" aria-hidden="true"></i></button>` : '';
-            return `<article class="fb-card bg-white rounded-2xl border border-slate-200 p-4 cursor-pointer" data-fb-card="${id}" tabindex="0" aria-label="${escapeHtml(item.title)}">
-                <div class="flex items-center gap-2.5">${av}<div class="min-w-0 flex-1"><p class="text-xs font-bold text-slate-900 truncate">${s ? escapeHtml(s.name) : 'Unknown'}${p?.position ? ` <span class="font-normal text-slate-400">· ${escapeHtml(p.position)}</span>` : ''}</p>
-                    <p class="text-[11px] text-slate-500 truncate">${toMillis(item.createdAt) ? `<span title="${escapeHtml(formatPHT(item.createdAt))}">${escapeHtml(formatRelativeTime(item.createdAt))}</span>` : ''}${item.source ? ` · ${escapeHtml(item.source)}` : ''}</p></div>${edit}</div>
-                <h3 class="mt-2.5 text-[15px] font-black text-slate-900 leading-snug break-words">${escapeHtml(item.title)}</h3>
-                <div class="mt-1 flex flex-wrap items-center gap-1.5"><span class="px-2 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700 break-all">${escapeHtml(item.category || '')}</span>${fbStatusChip(item.fbStatus)}</div>
-                ${item.description ? `<p class="fb-card-text mt-2 text-[13px] text-slate-700 leading-relaxed whitespace-pre-wrap break-words" id="fb-card-text-${id}">${escapeHtml(item.description)}</p>` : ''}
-                ${chips ? `<div class="mt-2.5 flex flex-wrap gap-1.5">${chips}</div>` : ''}
-                <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center gap-1.5 flex-wrap">${cmReactionsHtml('fbpost', item)}
-                    <button type="button" onclick="openFeedbackComments('${id}')" class="fb-card-comments ml-auto inline-flex items-center gap-1 h-7 px-2 rounded-lg text-xs font-semibold ${unread ? 'text-brand-700 bg-brand-50' : 'text-slate-500 hover:bg-slate-50'}" aria-label="${pluralize(n, 'comment')}${unread ? ', new' : ''}" title="${pluralize(n, 'comment')}"><i class="ph-bold ph-chat-circle" aria-hidden="true"></i>${n}${unread ? '<span class="w-1.5 h-1.5 rounded-full bg-brand-500" aria-hidden="true"></span>' : ''}</button></div>
+            const s = feedbackSubmitter(item), id = escapeHtml(item.id);
+            const av = s ? avatarHtml({ email: s.email, name: s.name }, '', 'md').replace('w-6 h-6 text-[10px]', 'w-11 h-11 text-sm') : '<span class="w-11 h-11 rounded-full bg-slate-200 shrink-0" aria-hidden="true"></span>';
+            const ms = item.linkedMilestones || [], m = ms[0];
+            const n = item.commentCount || 0, unread = fbUnread(item), hearts = fbHearts(item);
+            const mine = (item.reactions || {})[rxKey(myEmail())] || [], liked = mine.includes('❤️'), saved = fbBookmarks.includes(item.id);
+            const others = REACTIONS.filter(e => e !== '❤️').map(e => [e, Object.values(item.reactions || {}).filter(v => Array.isArray(v) && v.includes(e)).length]).filter(([, c]) => c).map(([e, c]) => `${e} ${c}`).join(' · ');
+            const canRx = cmCanReact('fbpost'), tag = item.category ? `#${String(item.category).replace(/\s+/g, '')}` : '';
+            const badge = fbBadge(item.fbStatus);
+            const road = m ? `<button type="button" onclick="fbOpenDeliverable('${escapeHtml(m.id)}')" class="fb-road mt-3 w-full flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-brand-300 px-3 py-2.5 text-left">
+                    <span class="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-brand-600 shrink-0" aria-hidden="true"><i class="ph-bold ph-git-commit rotate-90"></i></span>
+                    <span class="min-w-0 flex-1"><span class="block text-[13px] font-semibold text-slate-700 truncate">On Roadmap: <span class="text-brand-700">${escapeHtml(m.name)}</span></span>
+                    <span class="block text-[11px] text-slate-500 truncate">Target: ${escapeHtml(m.date ? formatMonthYear(m.date) : 'no month yet')} · ${statusDot(isDoneStage(m) ? 'done' : statusForStage(currentStageId(m)))} ${escapeHtml(STATUS_LABELS[isDoneStage(m) ? 'done' : statusForStage(currentStageId(m))] || '')}${ms.length > 1 ? ` · +${ms.length - 1} more deliverable${ms.length > 2 ? 's' : ''}` : ''}${item.fbStatus?.part ? ` · <span class="fb-part font-semibold text-slate-600">${escapeHtml(item.fbStatus.part)}</span>` : ''}</span></span>
+                    <i class="ph-bold ph-arrow-up-right text-slate-400 shrink-0" aria-hidden="true"></i></button>` : '';
+            return `<article class="fb-card bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 cursor-pointer" data-fb-card="${id}" tabindex="0" aria-label="${escapeHtml(item.title)}">
+                <div class="flex items-start gap-3">${av}
+                    <div class="min-w-0 flex-1"><p class="text-[14px] truncate"><b class="text-slate-900">${s ? escapeHtml(s.name) : 'Unknown'}</b> <span class="text-slate-400">${toMillis(item.createdAt) ? `· <span title="${escapeHtml(formatPHT(item.createdAt))}">${escapeHtml(formatRelativeTime(item.createdAt))}</span>` : ''}${item.source ? ` · ${escapeHtml(item.source)}` : ''}</span></p>
+                        ${tag ? `<button type="button" onclick="filterFeedTag('${escapeHtml(item.category)}')" class="fb-tag text-[13px] font-semibold text-brand-600 hover:underline">${escapeHtml(tag)}</button>` : ''}
+                        <div class="sm:hidden mt-1.5">${badge}</div></div>
+                    <span class="hidden sm:inline-flex shrink-0">${badge}</span>
+                    <button type="button" onclick="fbCardMenu(event, '${id}')" class="fb-ico !w-8 !h-8 shrink-0" aria-label="More actions" aria-haspopup="menu"><i class="ph-bold ph-dots-three" aria-hidden="true"></i></button></div>
+                <h3 class="mt-3 text-[16px] font-black text-slate-900 leading-snug break-words">${escapeHtml(item.title)}</h3>
+                ${item.description ? `<p class="fb-card-text mt-1.5 text-[14px] text-slate-600 leading-relaxed whitespace-pre-wrap break-words" id="fb-card-text-${id}">${escapeHtml(item.description)}</p>` : ''}
+                ${road}
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2 flex-wrap">
+                    ${canRx ? `<button type="button" class="fb-act fb-heart ${liked ? 'liked' : ''}" aria-pressed="${liked}" aria-label="${hearts} likes${liked ? ', including yours' : ''}. Hold for more reactions" onclick="fbHeart('${id}')" onmouseenter="fbHoldStart(event, '${id}')" onmouseleave="fbHoldEnd()" ontouchstart="fbHoldStart(event, '${id}')" ontouchend="fbHoldEnd()" oncontextmenu="event.preventDefault()"><i class="${liked ? 'ph-fill' : 'ph-bold'} ph-heart" aria-hidden="true"></i>${hearts}</button>`
+                        : `<span class="fb-act" aria-label="${hearts} likes"><i class="ph-bold ph-heart" aria-hidden="true"></i>${hearts}</span>`}
+                    <button type="button" onclick="openFeedbackComments('${id}')" class="fb-act fb-card-comments ${unread ? '!text-brand-700 !bg-brand-50 !border-brand-200' : ''}" aria-label="${pluralize(n, 'comment')}${unread ? ', new' : ''}"><i class="ph-bold ph-chat-circle" aria-hidden="true"></i>${n}${unread ? '<span class="w-1.5 h-1.5 rounded-full bg-brand-500" aria-hidden="true"></span>' : ''}</button>
+                    ${others ? `<span class="fb-others text-[12px] text-slate-500">${others}</span>` : ''}
+                    <span class="ml-auto"></span>
+                    ${useCloudPersistence ? `<button type="button" onclick="toggleFeedSave('${id}')" class="fb-ico fb-save" aria-pressed="${saved}" aria-label="${saved ? 'Saved' : 'Save'}" title="${saved ? 'Saved' : 'Save'}"><i class="${saved ? 'ph-fill text-brand-600' : 'ph-bold'} ph-bookmark-simple text-lg" aria-hidden="true"></i></button>` : ''}
+                    ${canCopyFeedbackLink(roadmap) ? `<button type="button" onclick="shareFeedback('${id}')" class="fb-ico fb-share" aria-label="Share" title="Share"><i class="ph-bold ph-share-network text-lg" aria-hidden="true"></i></button>` : ''}
+                </div>
             </article>`;
         }
         function renderFeedbackFeed(list, roadmap, total) {
             applyFeedbackViewMode();
             const box = document.getElementById('feedback-feed');
             if (!box || feedbackViewMode !== 'feed') return;
+            syncFeedActivity(roadmap);
+            syncBookmarks();
+            if (fbFeedRid !== roadmap.id) { fbFeedRid = roadmap.id; fbFeedStart = Date.now(); fbNewAck.clear(); }
             const top = box.scrollTop;
+            const me = myEmail();
+            const fresh = list.filter(i => toMillis(i.createdAt) > fbFeedStart && feedbackSubmitter(i)?.email !== me && !fbNewAck.has(i.id));
+            const pill = (k, label) => `<button type="button" class="fb-pill" data-pill="${k}" aria-pressed="${feedPill === k}" onclick="setFeedPill('${k}')">${label}</button>`;
+            const head = `<div class="flex items-center gap-2 pt-1"><h2 class="text-lg sm:text-xl font-black text-slate-900">Feedback &amp; Suggestions</h2><span class="fb-count px-2.5 py-0.5 rounded-full bg-brand-50 border border-brand-200 text-brand-700 text-xs font-bold">${pluralize(total, 'post')}</span></div>
+                <div id="fb-composer" class="feedback-add-only bg-white rounded-2xl border border-slate-200 p-3 flex items-center gap-3">${avatarHtml({ email: me }, '', 'md').replace('w-6 h-6 text-[10px]', 'w-10 h-10 text-xs')}<button type="button" onclick="openAddFeedbackModal()" class="flex-1 min-w-0 h-11 rounded-full border border-slate-200 bg-slate-50 hover:bg-white hover:border-brand-300 px-4 text-left text-[14px] text-slate-500 flex items-center gap-2"><span class="truncate">Share a feature idea or customer feedback…</span><i class="ph-bold ph-note-pencil ml-auto text-slate-400 shrink-0" aria-hidden="true"></i></button></div>
+                <div class="fb-pills flex items-center gap-2 overflow-x-auto -mx-1 px-1 py-0.5" role="group" aria-label="Show">
+                    ${pill('trending', '<i class="ph-fill ph-fire" aria-hidden="true"></i>Trending')}
+                    ${feedPill === 'trending' ? `<select id="fb-trend-days" aria-label="Trending period" onchange="setFeedTrendDays(this.value)" class="ctl ctl-quiet !h-[2.1rem] !rounded-full shrink-0">${[7, 30, 90].map(d => `<option value="${d}" ${feedTrendDays === d ? 'selected' : ''}>${d} days</option>`).join('')}</select>` : ''}
+                    ${pill('newest', '<i class="ph-bold ph-clock" aria-hidden="true"></i>Newest')}${pill('top', '<i class="ph-bold ph-arrow-fat-up" aria-hidden="true"></i>Top Voted')}${pill('shipped', '<i class="ph-bold ph-check-circle" aria-hidden="true"></i>Shipped')}
+                    ${fbBookmarks.length || feedPill === 'saved' ? pill('saved', '<i class="ph-bold ph-bookmark-simple" aria-hidden="true"></i>Saved') : ''}</div>`;
             const cards = list.slice(0, feedLimit).map(item => feedCardHtml(item, roadmap)).join('');
-            const empty = !total ? `<div class="py-14 text-center text-slate-500"><i class="ph ph-chat-centered-text text-3xl text-slate-300" aria-hidden="true"></i><p class="mt-1 text-xs font-medium">No feedback yet. Share the first idea.</p><button type="button" onclick="openAddFeedbackModal()" class="feedback-add-only mt-3 text-xs text-brand-600 hover:underline font-bold inline-flex items-center gap-1"><i class="ph-bold ph-plus" aria-hidden="true"></i> Add feedback</button></div>`
+            const empty = !total ? `<div class="py-14 text-center text-slate-500"><i class="ph ph-chat-centered-text text-3xl text-slate-300" aria-hidden="true"></i><p class="mt-1 text-xs font-medium">No feedback yet. Share the first idea.</p></div>`
+                : feedPill === 'saved' ? '<p class="py-14 text-center text-xs text-slate-500">Nothing saved yet. Tap 🔖 on a post to keep it here.</p>'
+                : feedPill === 'shipped' ? '<p class="py-14 text-center text-xs text-slate-500">Nothing shipped yet.</p>'
                 : `<div class="py-14 text-center text-slate-500"><p class="text-xs font-medium">Nothing matches these filters.</p><button type="button" onclick="resetFilters('feedback'); document.getElementById('feedback-search-input').value = ''; renderFeedbackTable()" class="mt-3 text-xs text-brand-600 hover:underline font-bold">Clear filters</button></div>`;
-            box.innerHTML = `<div class="max-w-[44rem] mx-auto space-y-3">${list.length ? cards : empty}${list.length > feedLimit ? `<button type="button" onclick="feedShowMore()" class="w-full py-2 rounded-xl border border-dashed border-slate-300 bg-white text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700">Show ${Math.min(20, list.length - feedLimit)} more</button>` : ''}</div>`;
+            const end = list.length > feedLimit ? '<div id="fb-feed-sentinel" class="py-4 text-center text-xs text-slate-400"><i class="ph ph-circle-notch animate-spin" aria-hidden="true"></i> Loading more…</div>'
+                : list.length > 3 ? '<p class="fb-feed-end py-4 text-center text-xs text-slate-400">That\'s everything ✨</p>' : '';
+            box.innerHTML = `<div class="max-w-[46rem] mx-auto space-y-3 relative">${fresh.length ? `<div class="sticky top-2 z-10 flex justify-center pointer-events-none h-0"><button type="button" id="fb-new-posts" onclick="showNewFeedPosts()" class="hidden pointer-events-auto h-9 px-4 rounded-full bg-brand-600 text-white text-[13px] font-bold shadow-lg"><i class="ph-bold ph-arrow-up" aria-hidden="true"></i> ${pluralize(fresh.length, 'new post')}</button></div>` : ''}${head}${list.length ? cards : empty}${end}</div>`;
             box.scrollTop = top;
-            // See more on descriptions taller than 4 lines (measured on screen, like comments)
+            fbNewPostsPill();
+            // Read more on descriptions taller than 3 lines (measured on screen)
             box.querySelectorAll('.fb-card-text').forEach(p => {
                 if (!p.offsetParent) return;
-                const lh = parseFloat(getComputedStyle(p).lineHeight) || 21;
-                if (p.scrollHeight <= lh * 4 + 2) return;
+                const lh = parseFloat(getComputedStyle(p).lineHeight) || 22;
+                if (p.scrollHeight <= lh * 3 + 2) return;
                 const fid = p.closest('[data-fb-card]').dataset.fbCard, open = feedMore.has(fid);
-                p.classList.toggle('cm-clamp', !open);
-                p.insertAdjacentHTML('afterend', `<button type="button" class="fold-link fb-see-more" aria-expanded="${open}" aria-controls="${p.id}" onclick="fbSeeMore(this, '${escapeHtml(fid)}')">${open ? 'See less' : 'See more'}</button>`);
+                p.classList.toggle('fb-clamp3', !open);
+                p.insertAdjacentHTML('afterend', `<button type="button" class="fold-link fb-see-more text-[14px]" aria-expanded="${open}" aria-controls="${p.id}" onclick="fbSeeMore(this, '${escapeHtml(fid)}')">${open ? 'Show less' : 'Read more'}</button>`);
             });
+            // FR-1: the floating + hides while the composer is on screen; FR-8: more cards load near the end
+            fbIO?.disconnect(); fbSentinelIO?.disconnect();
+            const composer = document.getElementById('fb-composer');
+            if ('IntersectionObserver' in window) {
+                if (composer) { fbIO = new IntersectionObserver(es => document.body.classList.toggle('fb-composer-visible', es.some(e => e.isIntersecting) && feedbackViewMode === 'feed')); fbIO.observe(composer); }
+                else document.body.classList.remove('fb-composer-visible');
+                const sentinel = document.getElementById('fb-feed-sentinel');
+                if (sentinel) { fbSentinelIO = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { fbSentinelIO.disconnect(); feedLimit += 20; renderFeedbackTable(); } }, { rootMargin: '300px' }); fbSentinelIO.observe(sentinel); }
+            }
         }
+        // FR-8: "↑ N new posts" when others post while you're scrolled down
+        function fbNewPostsPill() {
+            const btn = document.getElementById('fb-new-posts');
+            if (!btn) return;
+            const box = document.getElementById('feedback-feed');
+            const down = (box && box.scrollTop > 200) || window.scrollY > 300;
+            btn.classList.toggle('hidden', !down);
+        }
+        window.showNewFeedPosts = function() {
+            const box = document.getElementById('feedback-feed');
+            (getActiveRoadmap()?.feedback || []).forEach(i => fbNewAck.add(i.id));
+            box?.scrollTo({ top: 0, behavior: 'smooth' }); window.scrollTo({ top: 0, behavior: 'smooth' });
+            renderFeedbackTable();
+        };
+        document.getElementById('feedback-feed')?.addEventListener('scroll', fbNewPostsPill, { passive: true });
+        window.addEventListener('scroll', () => { if (currentView === 'feedback') fbNewPostsPill(); }, { passive: true });
         window.feedShowMore = function() { feedLimit += 20; renderFeedbackTable(); };
         window.fbSeeMore = function(btn, fid) {
-            const p = btn.previousElementSibling, open = p.classList.toggle('cm-clamp') === false;
+            const p = btn.previousElementSibling, open = p.classList.toggle('fb-clamp3') === false;
             if (open) feedMore.add(fid); else feedMore.delete(fid);
-            btn.textContent = open ? 'See less' : 'See more';
+            btn.textContent = open ? 'Show less' : 'Read more';
             btn.setAttribute('aria-expanded', String(open));
         };
         document.getElementById('feedback-feed')?.addEventListener('click', e => {
@@ -4061,12 +4256,14 @@
                 filtered = filtered.filter(f => feedbackSubmitter(f)?.email === submitterFilter);
             }
 
-            const hiddenDelivered = !fbShowDelivered && statusFilter !== 'done' ? filtered.filter(f => f.derivedStatus === 'done').length : 0;
+            const beforeHide = filtered, pillShowsAll = feedbackViewMode === 'feed' && (feedPill === 'shipped' || feedPill === 'saved');
+            const hiddenDelivered = !fbShowDelivered && statusFilter !== 'done' && !pillShowsAll ? filtered.filter(f => f.derivedStatus === 'done').length : 0;
             if (hiddenDelivered) filtered = filtered.filter(f => f.derivedStatus !== 'done');
             sortFeedback(filtered, activeRoadmap);
-            feedbackOrder = filtered.map(f => f.id);
+            const feedList = feedbackViewMode === 'feed' ? applyFeedPill(filtered, beforeHide) : filtered;   // 2.30.0: the pills pick the feed's set and order
+            feedbackOrder = feedList.map(f => f.id);
             renderFeedbackFilterChips(hiddenDelivered);
-            renderFeedbackFeed(filtered, activeRoadmap, allFeedback.length);   // 2.27.0
+            renderFeedbackFeed(feedList, activeRoadmap, allFeedback.length);   // 2.27.0
             if (feedbackTotalBadge) {
                 const narrowed = query || statusFilter !== 'ALL' || catFilter !== 'ALL' || submitterFilter !== 'ALL' || linkedFilter !== 'ALL' || hiddenDelivered;
                 feedbackTotalBadge.textContent = narrowed ? `${filtered.length} of ${allFeedback.length} feedback` : `${allFeedback.length} feedback`;
@@ -5283,12 +5480,13 @@
             const adding = !before.includes(emoji);
             const after = adding ? REACTIONS.filter(e => before.includes(e) || e === emoji) : before.filter(e => e !== emoji);
             const apply = list => { item.reactions = { ...(item.reactions || {}), [key]: list }; feedbackPanelHtml = ''; renderFeedbackTable(); renderFeedbackPanel(); };
+            if (adding) item.rxAt = { ...(item.rxAt || {}), [key]: new Date() };   // 2.30.0: when, for Trending
             apply(after);
             if (!useCloudPersistence || roadmap.isPreview) return;
             const author = feedbackSubmitter(item)?.email;
             const tell = adding && author && author !== myEmail() && !rxNotified.has(fid + '|' + emoji);
             const ok = await commitBatch(batch => {
-                batch.update(itemRef(roadmap.id, 'feedback', fid), { ['reactions.' + key]: after });
+                batch.update(itemRef(roadmap.id, 'feedback', fid), { ['reactions.' + key]: after, ...(adding ? { ['rxAt.' + key]: serverTimestamp() } : {}) });
                 if (tell) notify(batch, author, 'reaction', { type: 'feedback', id: fid, label: clip(item.title, 200), roadmapId: roadmap.id }, clip(item.title, 200), { detail: emoji });
             }, 'save your reaction');
             if (ok && tell) rxNotified.add(fid + '|' + emoji);
@@ -8503,7 +8701,7 @@
         // 2.24.2 Backend versions: the release that last changed firebase/firestore.rules / firebase/email-relay.gs.
         // Bump RULES_VERSION together with the rules' probe (match /rulesVersion/{v}), RELAY_VERSION with RELAY_VERSION in the relay;
         // tests/automated/backend-version.test.js fails when they disagree.
-        const RULES_VERSION = '2.28.0';
+        const RULES_VERSION = '2.30.0';
         const RELAY_VERSION = '2.28.0';
         let batchMail = null;   // entries written by the batch being built
         function notify(batch, to, kind, target, text, extra = {}) {
@@ -11431,6 +11629,7 @@
 
         // ---- Sign out ----
         function cleanUpSession() {
+            stopFeedSocial();   // 2.30.0
             closeAccountMenu();
             closeRecycleBin();
             binMaintained = false;
