@@ -23,7 +23,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://inventi-arkin.github.io/mapit/icons/og-image.png">
     <!-- App version: bump on every release and add a line to CHANGELOG.md (shown in the header and on the login screen) -->
-    <meta name="mapit-version" content="2.28.0" data-released="2026-12-09">
+    <meta name="mapit-version" content="2.29.0" data-released="2026-12-17">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Phosphor Icons -->
@@ -148,6 +148,7 @@
         @media (min-width: 640px) {
             .filter-pop { position: absolute; right: 0; top: calc(100% + .5rem); z-index: 40; width: 18rem; background: #fff; border: 1px solid #e2e8f0; border-radius: .75rem; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, .18); padding: .75rem; display: flex; flex-direction: column; gap: .5rem; }
             .filter-pop.hidden { display: none; }
+            .fb-filter-pop { left: 0; right: auto; width: 26rem; gap: .75rem; }   /* 2.29.0 */
         }
         @media (max-width: 639px) {
             .filter-sheet:not(.hidden) { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; z-index: 60; display: flex; flex-direction: column; align-items: stretch; gap: .75rem; background: #fff; border-radius: 1rem 1rem 0 0; padding: 1.25rem 1rem calc(1rem + env(safe-area-inset-bottom)); box-shadow: 0 -10px 30px rgba(15, 23, 42, .2); max-height: 85vh; overflow-y: auto; }
@@ -738,32 +739,46 @@
         <!-- VIEW 3: FEEDBACK & SUGGESTIONS                         -->
         <!-- ======================================================= -->
         <div id="feedback-view" class="hidden max-w-6xl mx-auto w-full sm:flex-1 sm:min-h-0 sm:overflow-hidden flex-col gap-4">
-            <!-- Toolbar (2.11.0): search · filters (a sheet on phones) · count · Export · + Add feedback -->
-            <div id="feedback-toolbar" class="bg-white rounded-2xl border border-slate-200 px-2.5 py-2 shadow-sm shrink-0 flex flex-wrap items-center gap-2 sm:gap-1.5">
-                <div class="relative flex-1 sm:flex-none sm:w-52 min-w-0">
+            <!-- 2.29.0 Toolbar (specs/feedback-timeline-status.md FR-6): Search · Filters (popover; a sheet on phones) · Sort · layout · Export · + Add -->
+            <div id="feedback-toolbar" class="bg-white rounded-2xl border border-slate-200 px-2.5 py-2 shadow-sm shrink-0 flex items-center gap-2 sm:gap-1.5">
+                <div class="relative flex-1 sm:flex-none sm:w-64 min-w-0">
                     <i class="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm" aria-hidden="true"></i>
                     <input type="text" id="feedback-search-input" aria-label="Search feedback" oninput="renderFeedbackTable()" placeholder="Search feedback…" class="ctl w-full pl-8 bg-white border border-slate-200 focus:border-brand-500 outline-none text-slate-700">
                 </div>
-                <button type="button" id="feedback-filters-btn" onclick="toggleFilterSheet('feedback')" aria-expanded="false" aria-controls="feedback-filters" class="sm:hidden ctl ctl-quiet"><i class="ph-bold ph-funnel" aria-hidden="true"></i>Filters<span id="feedback-filters-count" class="hidden px-1.5 rounded-full bg-brand-100 text-brand-700 text-[10px] font-bold"></span></button>
-                <div id="feedback-filters" class="filter-sheet hidden sm:flex sm:flex-wrap sm:items-center gap-2 sm:gap-1.5" aria-label="Feedback filters">
-                    <div class="sm:hidden flex items-center"><span class="mx-auto w-10 h-1 rounded-full bg-slate-300 absolute left-1/2 -translate-x-1/2 top-2" aria-hidden="true"></span><b class="text-sm text-slate-900">Filters</b><button type="button" onclick="resetFilters('feedback')" class="ml-auto text-xs font-semibold text-slate-500 hover:text-slate-800">Reset</button></div>
-                    <label class="block"><span class="sm:hidden block mb-1 text-[11px] font-semibold text-slate-500">Status</span><select id="feedback-status-filter" aria-label="Filter by status" onchange="renderFeedbackTable()" class="sm:max-w-[8rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"><option value="ALL">All statuses</option><option value="backlog">Backlog</option><option value="planned">Planned</option><option value="in-progress">In progress</option><option value="done">Done</option></select></label>
-                    <label class="block"><span class="sm:hidden block mb-1 text-[11px] font-semibold text-slate-500">Category</span><select id="feedback-category-filter" aria-label="Filter by category" onchange="renderFeedbackTable()" class="sm:max-w-[8rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"><option value="ALL">All categories</option></select></label>
-                    <label class="block"><span class="sm:hidden block mb-1 text-[11px] font-semibold text-slate-500">Submitted by</span><select id="feedback-submitter-filter" aria-label="Filter by submitter" onchange="renderFeedbackTable()" class="sm:max-w-[8rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"><option value="ALL">All submitters</option></select></label>
-                    <label id="feedback-sort-label" class="lg:hidden block"><span class="sm:hidden block mb-1 text-[11px] font-semibold text-slate-500">Sort</span><select id="feedback-sort-select" aria-label="Sort" onchange="setFeedbackSortFromSelect(this.value)" class="sm:max-w-[8rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"></select></label>
-                    <button type="button" onclick="closeFilterSheet()" class="sm:hidden ctl ctl-primary w-full justify-center">Show results</button>
+                <div id="feedback-filters-wrap" class="relative shrink-0">
+                    <button type="button" id="feedback-filters-btn" onclick="toggleFilterSheet('feedback')" aria-expanded="false" aria-controls="feedback-filters" aria-label="Filters" class="ctl ctl-quiet"><i class="ph-bold ph-sliders-horizontal" aria-hidden="true"></i><span class="hidden sm:inline">Filters</span><span id="feedback-filters-count" class="hidden px-1.5 rounded-full bg-brand-600 text-white text-[10px] font-bold"></span></button>
+                    <div id="feedback-filters" class="filter-sheet filter-pop fb-filter-pop hidden" aria-label="Feedback filters">
+                        <div class="flex items-center"><span class="sm:hidden mx-auto w-10 h-1 rounded-full bg-slate-300 absolute left-1/2 -translate-x-1/2 top-2" aria-hidden="true"></span><b class="text-sm text-slate-900"><span class="sm:hidden">Filters &amp; view</span><span class="hidden sm:inline">Filters</span></b><button type="button" onclick="resetFilters('feedback')" class="ml-auto text-xs font-semibold text-slate-500 hover:text-slate-800">Reset</button></div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <label class="block"><span class="block mb-1 text-[11px] font-semibold text-slate-500">Linked</span><select id="feedback-linked-filter" aria-label="Linked to a deliverable" onchange="renderFeedbackTable()" class="w-full ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"><option value="ALL">All</option><option value="linked">Linked</option><option value="none">Not linked yet</option></select></label>
+                            <label class="block"><span class="block mb-1 text-[11px] font-semibold text-slate-500">Status</span><select id="feedback-status-filter" aria-label="Filter by status" onchange="renderFeedbackTable()" class="w-full ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"><option value="ALL">All statuses</option><option value="plan">Planned</option><option value="prog">In progress</option><option value="risk">At risk</option><option value="over">Overdue</option><option value="done">Delivered</option></select></label>
+                            <label class="block"><span class="block mb-1 text-[11px] font-semibold text-slate-500">Category</span><select id="feedback-category-filter" aria-label="Filter by category" onchange="renderFeedbackTable()" class="w-full ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"><option value="ALL">All categories</option></select></label>
+                            <label class="block"><span class="block mb-1 text-[11px] font-semibold text-slate-500">Submitted by</span><select id="feedback-submitter-filter" aria-label="Filter by submitter" onchange="renderFeedbackTable()" class="w-full ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"><option value="ALL">All submitters</option></select></label>
+                            <label id="feedback-sort-label" class="block sm:hidden"><span class="block mb-1 text-[11px] font-semibold text-slate-500">Sort</span><select id="feedback-sort-select" aria-label="Sort" onchange="setFeedbackSortFromSelect(this.value)" class="w-full ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"></select></label>
+                            <div class="flex items-end"><button type="button" id="feedback-show-delivered" role="switch" aria-checked="false" onclick="toggleFeedbackShowDelivered()" class="sw w-full justify-between"><span>Show delivered</span><span class="track" aria-hidden="true"><span class="knob"></span></span></button></div>
+                        </div>
+                        <div class="sm:hidden space-y-3">
+                            <div><span class="block mb-1 text-[11px] font-semibold text-slate-500">Layout</span><span role="group" aria-label="Feedback layout" class="flex p-0.5 rounded-xl bg-slate-100"><button type="button" data-fb-mode="feed" onclick="setFeedbackViewMode('feed')" class="fb-mode flex-1 h-8 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1"><i class="ph-bold ph-squares-four" aria-hidden="true"></i>Feed</button><button type="button" data-fb-mode="table" onclick="setFeedbackViewMode('table')" class="fb-mode flex-1 h-8 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1"><i class="ph-bold ph-list" aria-hidden="true"></i>Table</button></span></div>
+                            <button type="button" onclick="closeFilterSheet(false); openDataExportModal('feedback')" class="ctl ctl-quiet w-full justify-center"><i class="ph-bold ph-download-simple" aria-hidden="true"></i>Export (CSV / Excel / JSON)</button>
+                            <button type="button" id="feedback-show-results" onclick="closeFilterSheet()" class="ctl ctl-primary w-full justify-center h-10">Show results</button>
+                        </div>
+                    </div>
                 </div>
-                <span class="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2">
+                <label class="hidden sm:block shrink-0"><span class="sr-only">Sort</span><select id="feedback-sort-desk" aria-label="Sort" onchange="setFeedbackSortFromSelect(this.value)" class="sm:max-w-[10rem] ctl ctl-quiet cursor-pointer outline-none focus:ring-2 focus:ring-brand-500/20"></select></label>
+                <span class="hidden sm:flex ml-auto items-center gap-1.5">
                     <!-- 2.27.0 (specs/feedback-feed.md FR-2): Feed | Table, remembered on this device -->
                     <span id="feedback-view-switch" role="group" aria-label="Feedback layout" class="inline-flex p-0.5 rounded-xl bg-slate-100 shrink-0">
-                        <button type="button" id="feedback-mode-feed" onclick="setFeedbackViewMode('feed')" aria-pressed="true" aria-label="Feed" title="Feed" class="fb-mode h-7 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"><i class="ph-bold ph-squares-four" aria-hidden="true"></i><span class="hidden sm:inline">Feed</span></button>
-                        <button type="button" id="feedback-mode-table" onclick="setFeedbackViewMode('table')" aria-pressed="false" aria-label="Table" title="Table" class="fb-mode h-7 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"><i class="ph-bold ph-list" aria-hidden="true"></i><span class="hidden sm:inline">Table</span></button>
+                        <button type="button" id="feedback-mode-feed" data-fb-mode="feed" onclick="setFeedbackViewMode('feed')" aria-pressed="true" aria-label="Feed" title="Feed" class="fb-mode h-7 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"><i class="ph-bold ph-squares-four" aria-hidden="true"></i><span>Feed</span></button>
+                        <button type="button" id="feedback-mode-table" data-fb-mode="table" onclick="setFeedbackViewMode('table')" aria-pressed="false" aria-label="Table" title="Table" class="fb-mode h-7 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"><i class="ph-bold ph-list" aria-hidden="true"></i><span>Table</span></button>
                     </span>
-                    <span id="feedback-total-badge" class="text-[11px] text-slate-500 whitespace-nowrap">0 feedback</span>
-                    <button onclick="openDataExportModal('feedback')" title="Export feedback (CSV / Excel / JSON)" aria-label="Export" class="ml-auto sm:ml-0 ctl ctl-icon ctl-quiet"><i class="ph-bold ph-download-simple" aria-hidden="true"></i></button>
+                    <button onclick="openDataExportModal('feedback')" title="Export feedback (CSV / Excel / JSON)" aria-label="Export" class="ctl ctl-icon ctl-quiet"><i class="ph-bold ph-download-simple" aria-hidden="true"></i></button>
                     <button onclick="openAddFeedbackModal()" class="feedback-add-only ctl ctl-primary"><i class="ph-bold ph-plus" aria-hidden="true"></i> Add feedback</button>
                 </span>
             </div>
+            <!-- 2.29.0: the count, active filters as chips, "N delivered hidden · Show" -->
+            <div id="feedback-chips" class="-mt-2 sm:-mt-2.5 px-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 shrink-0"><span id="feedback-total-badge" class="font-semibold text-slate-600 whitespace-nowrap">0 feedback</span><span id="feedback-active-chips" class="contents"></span></div>
+            <!-- 2.29.0: + Add on phones is a floating button above the bottom bar -->
+            <button type="button" id="feedback-fab" onclick="openAddFeedbackModal()" aria-label="Add feedback" title="Add feedback" class="feedback-add-only sm:hidden fixed right-4 z-30 w-14 h-14 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white shadow-lg shadow-brand-600/30 flex items-center justify-center text-2xl" style="bottom: calc(4.5rem + env(safe-area-inset-bottom))"><i class="ph-bold ph-plus" aria-hidden="true"></i></button>
 
             <!-- 2.27.0 Feedback feed (specs/feedback-feed.md FR-1): review-style cards; the table below is the other layout -->
             <div id="feedback-feed" class="hidden sm:flex-1 sm:min-h-0 sm:overflow-y-auto custom-scrollbar -mx-1 px-1 pb-2" aria-label="Feedback feed"></div>
@@ -2235,7 +2250,7 @@
                 ['editor-module-filter', 'editor-status-filter', 'editor-stage-filter'].forEach(x => set(x));
                 if (personFilter !== 'ALL') setPersonFilter('ALL'); else applyEditorFilters();
             } else if (id === 'feedback') {
-                ['feedback-status-filter', 'feedback-category-filter', 'feedback-submitter-filter'].forEach(x => set(x));
+                ['feedback-status-filter', 'feedback-category-filter', 'feedback-submitter-filter', 'feedback-linked-filter'].forEach(x => set(x));
                 renderFeedbackTable();
             }
             updateFilterCounts();
@@ -2247,7 +2262,7 @@
             const counts = {
                 timeline: (v('perspective-subfilter') !== 'ALL') + (!sprint && v('timeline-stage-filter') !== 'ALL') + (sprint ? svPerson !== 'ALL' : personFilter !== 'ALL'),
                 editor: ['editor-module-filter', 'editor-status-filter', 'editor-stage-filter'].filter(x => v(x) !== 'ALL').length + (personFilter !== 'ALL'),
-                feedback: ['feedback-status-filter', 'feedback-category-filter', 'feedback-submitter-filter'].filter(x => v(x) !== 'ALL').length
+                feedback: ['feedback-status-filter', 'feedback-category-filter', 'feedback-submitter-filter', 'feedback-linked-filter'].filter(x => v(x) !== 'ALL').length
             };
             Object.entries(counts).forEach(([id, n]) => {
                 const el = document.getElementById(id + '-filters-count');
@@ -2426,27 +2441,40 @@
             return months[m - 1] || `Month ${m}`;
         }
 
+        // 2.29.0 (specs/feedback-timeline-status.md FR-1): the status from the linked deliverables' stage, risk and target months
+        // (the Dashboard's logic), never stored. status: none | plan | prog | risk | over | done
+        const FB_STATUS = { none: ['Not linked yet', 'bg-slate-100 border-slate-200 text-slate-600', ''], plan: ['Planned', 'bg-amber-50 border-amber-200 text-amber-800', ''], prog: ['In progress', 'bg-brand-50 border-brand-200 text-brand-700', ''], risk: ['At risk', 'bg-rose-50 border-rose-200 text-rose-700', '🚩'], over: ['Overdue', 'bg-rose-50 border-rose-300 text-rose-700', '⚠'], done: ['Delivered', 'bg-emerald-50 border-emerald-200 text-emerald-700', '✓'] };
         function getFeedbackDerivedStatus(feedbackId, roadmap) {
-            if (!roadmap || !roadmap.items) {
-                return { status: 'backlog', label: 'Backlog', milestones: [] };
-            }
-
-            const linkedMilestones = roadmap.items.filter(item => (item.feedbackIds || []).includes(feedbackId));
-
-            if (linkedMilestones.length === 0) {
-                return { status: 'backlog', label: 'Backlog', milestones: [] };
-            }
-
-            if (linkedMilestones.some(m => m.status === 'in-progress')) {
-                return { status: 'in-progress', label: 'In progress', milestones: linkedMilestones };
-            }
-
-            if (linkedMilestones.every(m => m.status === 'done')) {
-                return { status: 'done', label: 'Done', milestones: linkedMilestones };
-            }
-
-            return { status: 'planned', label: 'Planned', milestones: linkedMilestones };
+            const milestones = (roadmap?.items || []).filter(item => (item.feedbackIds || []).includes(feedbackId));
+            const out = (status, date, part = '', sortKey = '9997') => ({ status, label: FB_STATUS[status][0], date, part, sortKey, text: FB_STATUS[status][0] + (date ? ' · ' + date : ''), milestones });
+            if (!milestones.length) return out('none', '', '', '9998');
+            const ymOf = t => { const ms = toMillis(t); return ms ? new Date(ms + 8 * 3600e3).toISOString().slice(0, 7) : ''; };
+            const open = milestones.filter(m => !isDoneStage(m)), doneN = milestones.length - open.length;
+            const part = milestones.length > 1 && doneN && open.length ? `${doneN} of ${milestones.length} delivered` : '';
+            if (!open.length) { const last = milestones.map(m => ymOf(m.stageSince) || m.date || '').sort().pop(); return out('done', last ? formatMonthYear(last) : '', '', '9999' + last); }
+            const dated = open.map(m => m.date).filter(d => /^\d{4}-\d{2}$/.test(d || '')).sort(), first = dated[0] || '';
+            const over = open.filter(m => riskState(m).atRisk && riskState(m).kind === 'auto' && m.date).map(m => m.date).sort();
+            if (over.length) return out('over', 'was due ' + formatMonthYear(over[0]), part, over[0]);
+            const due = first ? 'due ' + formatMonthYear(first) : 'No date yet';
+            if (open.some(m => riskState(m).atRisk)) return out('risk', due, part, first || '9997');
+            if (open.some(m => statusForStage(currentStageId(m)) === 'in-progress')) return out('prog', due, part, first || '9997');
+            return out('plan', first ? formatMonthYear(first) : 'No date yet', part, first || '9997');
         }
+        // The chip (FR-2): status · date, and "1 of 3 delivered" under it
+        function fbStatusChip(d, compact = false) {
+            const [label, cls, icon] = FB_STATUS[d.status] || FB_STATUS.none;
+            // The table keeps one line per row: a smaller chip, and "1 of 3 delivered" in its tooltip
+            if (compact) return `<span class="fb-status inline-flex items-center gap-1 h-5 px-1.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${cls}" data-status="${d.status}" title="${escapeHtml(d.text + (d.part ? ' · ' + d.part : ''))}">${icon ? `<span aria-hidden="true">${icon}</span>` : ''}${label}${d.date ? `<span class="font-semibold opacity-80">· ${escapeHtml(d.date.replace(/^(due|was due) /, ''))}</span>` : ''}</span>`;
+            return `<span class="fb-status inline-flex flex-col items-start gap-0.5 align-middle" data-status="${d.status}"><span class="inline-flex items-center gap-1 h-[22px] px-2 rounded-full border text-[11px] font-bold whitespace-nowrap ${cls}">${icon ? `<span aria-hidden="true">${icon}</span>` : ''}${label}${d.date ? `<span class="font-semibold opacity-80">· ${escapeHtml(d.date)}</span>` : ''}</span>${d.part ? `<span class="fb-part text-[10px] font-semibold text-slate-500 pl-1">${escapeHtml(d.part)}</span>` : ''}</span>`;
+        }
+        // FR-4: Show delivered (off by default, per device)
+        let fbShowDelivered = (() => { try { return localStorage.getItem('mapit.feedbackShowDelivered') === 'on'; } catch (e) { return false; } })();
+        window.toggleFeedbackShowDelivered = function(on) {
+            fbShowDelivered = typeof on === 'boolean' ? on : !fbShowDelivered;
+            try { localStorage.setItem('mapit.feedbackShowDelivered', fbShowDelivered ? 'on' : 'off'); } catch (e) { /* private mode */ }
+            renderFeedbackTable();
+        };
+        window.clearFeedbackFilter = function(id) { const el = document.getElementById(id); if (el) el.value = 'ALL'; renderFeedbackTable(); };
 
         window.updateUI = function() {
             applyRoadmapSettings();
@@ -3794,7 +3822,7 @@
 
         // ---- Sorting (feedback-details-panel FR-10…FR-13); kept until reload ----
         const FEEDBACK_SORT_DEFAULT = { key: 'date', dir: 'desc' };
-        const FEEDBACK_STATUS_ORDER = { backlog: 0, planned: 1, 'in-progress': 2, done: 3 };
+        const FEEDBACK_STATUS_ORDER = { none: 0, plan: 1, prog: 2, risk: 3, over: 4, done: 5 };   // 2.29.0
         const FEEDBACK_COLUMNS = [
             { key: 'title', label: 'Suggestion / Feedback', cls: 'py-3 px-3 sm:px-4 max-sm:!whitespace-normal' },
             { key: 'category', label: 'Category', cls: 'hidden lg:table-cell py-3 px-3' },
@@ -3804,9 +3832,9 @@
             { key: 'rel', label: 'Deliverables', cls: 'fb-col-rel hidden lg:table-cell py-3 px-3' }
         ];
         const FEEDBACK_SORT_OPTIONS = [
-            ['date|desc', 'Newest first'], ['date|asc', 'Oldest first'], ['title|asc', 'Title A–Z'], ['title|desc', 'Title Z–A'],
+            ['date|desc', 'Newest first'], ['date|asc', 'Oldest first'], ['expected|asc', 'Expected soonest'], ['title|asc', 'Title A–Z'], ['title|desc', 'Title Z–A'],
             ['category|asc', 'Category A–Z'], ['category|desc', 'Category Z–A'], ['sub|asc', 'Submitted by A–Z'], ['sub|desc', 'Submitted by Z–A'],
-            ['status|asc', 'Status: Backlog → Done'], ['status|desc', 'Status: Done → Backlog'], ['rel|desc', 'Most deliverables'], ['rel|asc', 'Fewest deliverables']
+            ['status|asc', 'Status: Not linked → Delivered'], ['status|desc', 'Status: Delivered → Not linked'], ['rel|desc', 'Most deliverables'], ['rel|asc', 'Fewest deliverables']
         ];
 
         // Submission date in PHT: "Nov 17, 2026", or "Nov 17" for this year (short)
@@ -3828,6 +3856,7 @@
             if (key === 'sub') { const s = feedbackSubmitter(f); return s ? s.name.toLowerCase() : null; }
             if (key === 'date') return toMillis(f.createdAt) || null;
             if (key === 'status') return FEEDBACK_STATUS_ORDER[f.derivedStatus] ?? 0;
+            if (key === 'expected') return f.fbStatus?.sortKey || '9998';   // 2.29.0: the next month to ship first
             const first = f.linkedMilestones[0];
             return f.linkedMilestones.length * 100000 + (first ? rankOf(roadmap, first.id) || 99999 : 0);
         }
@@ -3858,11 +3887,10 @@
                 const chip = c.key === 'title' ? `<span id="feedback-sort-chip" class="hidden items-center gap-1 ml-2 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 normal-case tracking-normal font-semibold text-[10px]">Sorted by ${escapeHtml(label)}<button type="button" onclick="setFeedbackSort('default')" aria-label="Clear the sort" class="hover:text-brand-900"><i class="ph-bold ph-x" aria-hidden="true"></i></button></span>` : '';
                 return `<th data-col="${c.key}" class="${c.cls} whitespace-nowrap" aria-sort="${on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" onclick="setFeedbackSort('${c.key}')"${c.title ? ` title="${c.title}"` : ''} class="fb-sort inline-flex items-center gap-1 uppercase tracking-wider font-bold ${on ? 'text-slate-800' : ''} hover:text-slate-800 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">${c.label}${icon}</button>${chip}</th>`;
             }).join('') + '<th class="py-3 px-2 sm:px-4 w-[5.5rem]"><span class="sr-only">Actions</span></th></tr>';
-            const select = document.getElementById('feedback-sort-select');
-            if (select) {
+            document.querySelectorAll('#feedback-sort-select, #feedback-sort-desk').forEach(select => {   // 2.29.0: the phone sheet and the desktop row
                 if (!select.options.length) select.innerHTML = FEEDBACK_SORT_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
                 select.value = `${key}|${dir}`;
-            }
+            });
         }
 
         // Header clicks: ascending → descending → default; Date toggles newest / oldest (FR-11)
@@ -3879,7 +3907,7 @@
 
         window.setFeedbackSortFromSelect = function(value) {
             const [key, dir] = String(value).split('|');
-            if (!FEEDBACK_COLUMNS.some(c => c.key === key)) return;
+            if (!FEEDBACK_COLUMNS.some(c => c.key === key) && key !== 'expected') return;
             feedbackSort = { key, dir: dir === 'asc' ? 'asc' : 'desc' };
             renderFeedbackTable();
         };
@@ -3892,9 +3920,7 @@
             const feed = feedbackViewMode === 'feed';
             document.getElementById('feedback-feed')?.classList.toggle('hidden', !feed);
             document.getElementById('feedback-card')?.classList.toggle('hidden', feed);
-            document.getElementById('feedback-mode-feed')?.setAttribute('aria-pressed', String(feed));
-            document.getElementById('feedback-mode-table')?.setAttribute('aria-pressed', String(!feed));
-            document.getElementById('feedback-sort-label')?.classList.toggle('lg:hidden', !feed);   // the table sorts by its headers on desktop
+            document.querySelectorAll('[data-fb-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fbMode === feedbackViewMode)));   // 2.29.0: row + phone sheet
         }
         window.setFeedbackViewMode = function(mode) {
             feedbackViewMode = mode === 'table' ? 'table' : 'feed';
@@ -3921,7 +3947,7 @@
                 <div class="flex items-center gap-2.5">${av}<div class="min-w-0 flex-1"><p class="text-xs font-bold text-slate-900 truncate">${s ? escapeHtml(s.name) : 'Unknown'}${p?.position ? ` <span class="font-normal text-slate-400">· ${escapeHtml(p.position)}</span>` : ''}</p>
                     <p class="text-[11px] text-slate-500 truncate">${toMillis(item.createdAt) ? `<span title="${escapeHtml(formatPHT(item.createdAt))}">${escapeHtml(formatRelativeTime(item.createdAt))}</span>` : ''}${item.source ? ` · ${escapeHtml(item.source)}` : ''}</p></div>${edit}</div>
                 <h3 class="mt-2.5 text-[15px] font-black text-slate-900 leading-snug break-words">${escapeHtml(item.title)}</h3>
-                <div class="mt-1 flex flex-wrap items-center gap-1.5"><span class="px-2 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700 break-all">${escapeHtml(item.category || '')}</span>${statusBadge(item.derivedStatus, item.statusLabel)}</div>
+                <div class="mt-1 flex flex-wrap items-center gap-1.5"><span class="px-2 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700 break-all">${escapeHtml(item.category || '')}</span>${fbStatusChip(item.fbStatus)}</div>
                 ${item.description ? `<p class="fb-card-text mt-2 text-[13px] text-slate-700 leading-relaxed whitespace-pre-wrap break-words" id="fb-card-text-${id}">${escapeHtml(item.description)}</p>` : ''}
                 ${chips ? `<div class="mt-2.5 flex flex-wrap gap-1.5">${chips}</div>` : ''}
                 <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center gap-1.5 flex-wrap">${cmReactionsHtml('fbpost', item)}
@@ -3968,6 +3994,17 @@
             openFeedbackPanel(card.dataset.fbCard);
         });
 
+        // 2.29.0 (FR-6): the active filters as removable chips, Clear, and "N delivered hidden · Show"
+        function renderFeedbackFilterChips(hiddenDelivered) {
+            const box = document.getElementById('feedback-active-chips');
+            if (!box) return;
+            const chips = [['feedback-linked-filter', v => v === 'linked' ? 'Linked' : 'Not linked yet'], ['feedback-status-filter', v => FB_STATUS[v]?.[0] || v], ['feedback-category-filter', v => v], ['feedback-submitter-filter', (v, el) => el.selectedOptions[0]?.textContent || v]]
+                .map(([id, name]) => { const el = document.getElementById(id); return el && el.value !== 'ALL' ? `<button type="button" onclick="clearFeedbackFilter('${id}')" class="fb-chip inline-flex items-center gap-1 h-6 pl-2 pr-1.5 rounded-full bg-brand-50 border border-brand-200 text-brand-700 font-semibold" aria-label="Remove filter: ${escapeHtml(name(el.value, el))}">${escapeHtml(name(el.value, el))}<i class="ph-bold ph-x text-[10px]" aria-hidden="true"></i></button>` : ''; }).join('');
+            box.innerHTML = chips + (chips ? `<button type="button" onclick="resetFilters('feedback')" class="font-semibold text-slate-500 hover:text-slate-800 underline">Clear</button>` : '')
+                + (hiddenDelivered ? `<span class="fb-hidden-delivered ml-auto whitespace-nowrap">${hiddenDelivered} delivered hidden · <button type="button" onclick="toggleFeedbackShowDelivered(true)" class="font-semibold text-brand-700 hover:underline">Show</button></span>` : '');
+            const sw = document.getElementById('feedback-show-delivered');
+            if (sw) sw.setAttribute('aria-checked', String(fbShowDelivered));
+        }
         window.renderFeedbackTable = function() {
             if (!feedbackTableBody) return;
             const activeRoadmap = getActiveRoadmap();
@@ -3986,8 +4023,9 @@
                 const derivation = getFeedbackDerivedStatus(fb.id, activeRoadmap);
                 return {
                     ...fb,
+                    fbStatus: derivation,
                     derivedStatus: derivation.status,
-                    statusLabel: derivation.label,
+                    statusLabel: derivation.text,
                     linkedMilestones: derivation.milestones
                 };
             });
@@ -4003,6 +4041,14 @@
                 });
             }
 
+            // 2.29.0: Linked filter (with counts on the options), the new statuses, Show delivered
+            const linkedSel = document.getElementById('feedback-linked-filter'), linkedFilter = linkedSel?.value || 'ALL';
+            if (linkedSel) {
+                const nLinked = filtered.filter(f => f.derivedStatus !== 'none').length;
+                [['ALL', `All (${filtered.length})`], ['linked', `Linked (${nLinked})`], ['none', `Not linked yet (${filtered.length - nLinked})`]].forEach(([v, l]) => { const o = linkedSel.querySelector(`option[value="${v}"]`); if (o) o.textContent = l; });
+            }
+            if (linkedFilter === 'linked') filtered = filtered.filter(f => f.derivedStatus !== 'none');
+            if (linkedFilter === 'none') filtered = filtered.filter(f => f.derivedStatus === 'none');
             if (statusFilter !== 'ALL') {
                 filtered = filtered.filter(f => f.derivedStatus === statusFilter);
             }
@@ -4015,11 +4061,14 @@
                 filtered = filtered.filter(f => feedbackSubmitter(f)?.email === submitterFilter);
             }
 
+            const hiddenDelivered = !fbShowDelivered && statusFilter !== 'done' ? filtered.filter(f => f.derivedStatus === 'done').length : 0;
+            if (hiddenDelivered) filtered = filtered.filter(f => f.derivedStatus !== 'done');
             sortFeedback(filtered, activeRoadmap);
             feedbackOrder = filtered.map(f => f.id);
+            renderFeedbackFilterChips(hiddenDelivered);
             renderFeedbackFeed(filtered, activeRoadmap, allFeedback.length);   // 2.27.0
             if (feedbackTotalBadge) {
-                const narrowed = query || statusFilter !== 'ALL' || catFilter !== 'ALL' || submitterFilter !== 'ALL';
+                const narrowed = query || statusFilter !== 'ALL' || catFilter !== 'ALL' || submitterFilter !== 'ALL' || linkedFilter !== 'ALL' || hiddenDelivered;
                 feedbackTotalBadge.textContent = narrowed ? `${filtered.length} of ${allFeedback.length} feedback` : `${allFeedback.length} feedback`;
                 feedbackTotalBadge.dataset.filtered = narrowed ? '1' : '';
             }
@@ -4049,7 +4098,7 @@
                 tr.tabIndex = 0;
                 tr.setAttribute('aria-selected', String(selected));
 
-                const badgeHtml = statusBadge(item.derivedStatus, item.statusLabel);
+                const badgeHtml = fbStatusChip(item.fbStatus, true);   // 2.29.0 (compact in the table)
 
                 const firstMilestones = item.linkedMilestones.slice(0, 1);
                 const moreMilestones = item.linkedMilestones.slice(1);
@@ -4372,7 +4421,7 @@
                                 <h3 id="feedback-panel-title" tabindex="-1" class="mt-3 text-xl font-black text-slate-900 leading-tight break-words outline-none">${escapeHtml(item.title)}</h3>
                                 <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                                     <span class="px-2 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700 break-all">${escapeHtml(item.category)}</span>
-                                    ${statusBadge(derived.status, derived.label)}
+                                    ${fbStatusChip(derived)}
                                 </div>
                                 ${item.description ? `<p class="mt-3 text-[13.5px] text-slate-700 leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(item.description)}</p>` : '<p class="mt-3 text-xs text-slate-400 italic">No description</p>'}
                                 <h4 class="mt-5 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Linked deliverables (${derived.milestones.length})</h4>
@@ -4530,7 +4579,7 @@
             rememberRoadmap(roadmap.id);
             // Clear search, filters and sort so the item is in the list
             if (feedbackSearchInput) feedbackSearchInput.value = '';
-            ['feedback-status-filter', 'feedback-category-filter', 'feedback-submitter-filter'].forEach(id => { const el = document.getElementById(id); if (el) el.value = 'ALL'; });
+            ['feedback-status-filter', 'feedback-category-filter', 'feedback-submitter-filter', 'feedback-linked-filter'].forEach(id => { const el = document.getElementById(id); if (el) el.value = 'ALL'; });
             feedbackSort = { ...FEEDBACK_SORT_DEFAULT };
             closeFeedbackPanel(false);
             switchView('feedback');
@@ -8164,7 +8213,7 @@
             if (!activeRoadmap) return;
 
             const feedbackList = activeRoadmap.feedback || [];
-            const headers = ['"Suggestion / Title"', '"Category"', '"Source"', '"Submitted By"', '"Submitter Email"', '"Status (from deliverable)"', '"Linked deliverable(s)"', '"Description"'];
+            const headers = ['"Suggestion / Title"', '"Category"', '"Source"', '"Submitted By"', '"Submitter Email"', '"Status (from deliverables)"', '"Linked deliverable(s)"', '"Description"'];
 
             const rows = feedbackList.map(f => {
                 const derivation = getFeedbackDerivedStatus(f.id, activeRoadmap);
@@ -8178,8 +8227,8 @@
                     escape(f.source || ''),
                     escape(feedbackSubmitter(f)?.name || ''),
                     escape(feedbackSubmitter(f)?.email || ''),
-                    escape(derivation.label),
-                    escape(linkedMilestoneNames || 'None (Backlog)'),
+                    escape(derivation.text),
+                    escape(linkedMilestoneNames || 'Not linked yet'),
                     escape(f.description)
                 ].join(',');
             });
@@ -8202,7 +8251,7 @@
                         ...f,
                         submittedBy: feedbackSubmitter(f),
                         derivedStatus: derivation.status,
-                        statusLabel: derivation.label,
+                        statusLabel: derivation.text,
                         linkedMilestones: derivation.milestones.map(m => ({ id: m.id, name: m.name, date: m.date, status: m.status }))
                     };
                 })
